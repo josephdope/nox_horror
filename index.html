@@ -14,6 +14,7 @@
   <div id="fx-gas" class="fx-layer"></div>
   <div id="fx-damage" class="fx-layer"></div>
   <div id="fx-shock" class="fx-layer"></div>
+  <div id="fx-strobe" class="fx-layer"></div>
   <div id="fx-silence" class="fx-layer"></div>
   <div id="fx-scanline" class="fx-layer"></div>
   <div id="fx-vignette" class="fx-layer"></div>
@@ -34,6 +35,7 @@
         <div id="obj-keycards" class="obj-line">KEYCARDS: <span id="keycard-count">0</span> / 4</div>
         <div id="obj-power" class="obj-line">AUX POWER: <span id="power-status" class="status-off">OFFLINE</span></div>
         <div id="obj-exit" class="obj-line">AIRLOCK: <span id="exit-status" class="status-off">SEALED</span></div>
+        <div id="obj-hunters" class="obj-line">HUNTERS: <span id="hunters-count" class="status-off">3 / 3</span></div>
       </div>
     </div>
 
@@ -49,16 +51,21 @@
         <span>[C] Crouch</span>
         <span>[F] Flashlight</span>
         <span>[E] Interact</span>
+        <span>[LMB/SPC] Wingman</span>
+        <span>[RMB/R] Arc Star</span>
+        <span>[X] UV Strobe</span>
+        <span>[V] Shove</span>
         <span>[Q] Syringe</span>
         <span>[G] Decoy</span>
         <span>[ESC] Pause</span>
       </div>
     </div>
 
-    <!-- Center: Crosshair, Interaction Prompt & Subtitle / Radio -->
+    <!-- Center: Crosshair, Hitmarker, Interaction Prompt & Subtitle / Radio -->
     <div id="crosshair">
       <div class="ch-dot"></div>
     </div>
+    <div id="hitmarker"></div>
     <div id="interact-prompt" class="hidden">
       <span class="key-cap">E</span>
       <span id="interact-text">OPEN SUPPLY BIN</span>
@@ -94,13 +101,37 @@
       </div>
     </div>
 
-    <!-- Bottom Right: Inventory -->
+    <!-- Bottom Right: Combat Loadout & Inventory -->
     <div id="hud-bottom-right">
+      <div class="inv-slot wingman-slot empty" id="slot-wingman">
+        <span class="inv-key">LMB</span>
+        <span class="inv-icon">⌖</span>
+        <span class="inv-name">WINGMAN</span>
+        <span class="inv-count" id="count-ammo">--</span>
+      </div>
+      <div class="inv-slot arc-slot" id="slot-arc">
+        <span class="inv-key">R</span>
+        <span class="inv-icon">✦</span>
+        <span class="inv-name">ARC STAR</span>
+        <span class="inv-count" id="count-arc">2</span>
+      </div>
+      <div class="inv-slot" id="slot-strobe">
+        <span class="inv-key">X</span>
+        <span class="inv-icon">☀</span>
+        <span class="inv-name">STROBE</span>
+        <span class="inv-count">22%</span>
+      </div>
+      <div class="inv-slot" id="slot-shove">
+        <span class="inv-key">V</span>
+        <span class="inv-icon">»</span>
+        <span class="inv-name">SHOVE</span>
+        <span class="inv-count">20⚡</span>
+      </div>
       <div class="inv-slot" id="slot-syringe">
         <span class="inv-key">Q</span>
         <span class="inv-icon">+</span>
         <span class="inv-name">SYRINGE</span>
-        <span class="inv-count" id="count-syringe">1</span>
+        <span class="inv-count" id="count-syringe">2</span>
       </div>
       <div class="inv-slot" id="slot-decoy">
         <span class="inv-key">G</span>
@@ -125,8 +156,8 @@
       <p class="game-subtitle">AN APEX LEGENDS FIRST-PERSON FLASHLIGHT HORROR</p>
 
       <div class="briefing-box">
-        <p>You have been stripped of your weapons and sealed inside Caustic's darkened containment wing.</p>
-        <p>Find <strong>4 Security Keycards</strong>, restore <strong>Auxiliary Power</strong>, and unlock the <strong>Exit Airlock</strong> before the hunters claim you.</p>
+        <p>You have been sealed inside Caustic's darkened containment wing with minimal gear — loot <strong>Apex Supply Bins</strong> to find a <strong>Wingman (5 bullets)</strong> &amp; <strong>Arc Stars</strong> to fight back.</p>
+        <p>Find <strong>4 Security Keycards</strong>, restore <strong>Auxiliary Power</strong>, and unlock the <strong>Exit Airlock</strong> — or eliminate the hunting Legends (<strong>2 Wingman shots</strong> each).</p>
         <div class="legend-warnings">
           <div class="warn-chip caustic"><span>CAUSTIC</span> Nox gas traps &amp; heavy ambush</div>
           <div class="warn-chip revenant"><span>REVENANT</span> Fast stalker, Silence blackout &amp; bin ambushes</div>
@@ -152,7 +183,7 @@
       </div>
 
       <div class="controls-footer">
-        <strong>Controls:</strong> WASD Move &bull; Mouse Look (Click to Lock, or Arrow Keys) &bull; Shift Sprint &bull; C Crouch &bull; F Flashlight &bull; E Interact &bull; Q Syringe &bull; G Sound Decoy
+        <strong>Controls:</strong> WASD Move &bull; Mouse Look &bull; Shift Sprint &bull; C Crouch &bull; F Flashlight &bull; E Interact &bull; LMB/Space Wingman &bull; RMB/R Arc Star &bull; X UV Strobe &bull; V Shove &bull; Q Syringe &bull; G Decoy
       </div>
     </div>
   </div>
@@ -163,11 +194,11 @@
       <h2>EXPERIMENT PAUSED</h2>
       <p class="modal-sub">Click Resume to lock cursor and return to Humbert Labs.</p>
       <div class="modal-tips">
-        <div>&bull; Turn your <strong>Flashlight [F]</strong> off and <strong>Crouch [C]</strong> to evade stalkers in the dark.</div>
-        <div>&bull; Watch the <strong>Acoustic Sensor</strong> at the bottom for footsteps outside your beam.</div>
-        <div>&bull; Throw a <strong>Sound Decoy [G]</strong> to lure Caustic, Revenant, or Bloodhound away.</div>
-        <div>&bull; Interact <strong>[E]</strong> with glowing blue Wattson pylon nodes to disable electric fences.</div>
-        <div>&bull; Crouch near Caustic's <strong>Nox Barrels</strong> and press <strong>[E]</strong> to disarm them silently.</div>
+        <div>&bull; Loot <strong>Apex Supply Bins</strong> to find a <strong>Wingman (5 bullets)</strong> — <strong>2 shots</strong> permanently kill any hunting Legend!</div>
+        <div>&bull; Throw an <strong>Arc Star [RMB / R]</strong> to EMP-stun hunters for 4.5s (a direct stick deals 1 HP damage!).</div>
+        <div>&bull; Trigger <strong>UV Strobe [X]</strong> (22% battery) to blind hunters in front of you for 3.5s, or <strong>Shove [V]</strong> close attackers.</div>
+        <div>&bull; You can also shoot <strong>Nox Barrels</strong> &amp; <strong>Wattson Pylons</strong> with the Wingman to destroy or disable them safely.</div>
+        <div>&bull; Turn your <strong>Flashlight [F]</strong> off and <strong>Crouch [C]</strong> to evade stalkers, or use <strong>Sound Decoys [G]</strong> to lure them away.</div>
       </div>
       <div class="modal-actions">
         <button id="btn-resume" class="primary-btn">RESUME</button>

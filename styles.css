@@ -94,6 +94,12 @@ html, body {
   z-index: 15;
 }
 
+#fx-strobe {
+  background: radial-gradient(circle at center, rgba(255, 255, 255, 0.92) 0%, rgba(190, 235, 255, 0.45) 55%, rgba(120, 210, 255, 0.1) 100%);
+  opacity: 0;
+  z-index: 15;
+}
+
 #fx-silence {
   background: repeating-linear-gradient(
     90deg,
@@ -236,7 +242,7 @@ html, body {
   letter-spacing: 0.04em;
 }
 
-/* Crosshair & Interaction */
+/* Crosshair, Hitmarker & Interaction */
 #crosshair {
   position: absolute;
   top: 50%;
@@ -249,6 +255,20 @@ html, body {
   display: flex;
   align-items: center;
   justify-content: center;
+  transition: width 0.12s ease, height 0.12s ease, border-color 0.15s ease;
+}
+
+#crosshair.armed {
+  width: 24px;
+  height: 24px;
+  border-color: rgba(255, 110, 50, 0.75);
+  box-shadow: 0 0 8px rgba(255, 90, 30, 0.35);
+}
+
+#crosshair.armed .ch-dot {
+  background: #ff622e;
+  width: 4px;
+  height: 4px;
 }
 
 .ch-dot {
@@ -256,6 +276,51 @@ html, body {
   height: 3px;
   background: rgba(157, 255, 42, 0.9);
   border-radius: 50%;
+}
+
+#hitmarker {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 26px;
+  height: 26px;
+  transform: translate(-50%, -50%) scale(0.75);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.06s linear, transform 0.08s ease-out;
+}
+
+#hitmarker::before,
+#hitmarker::after {
+  content: '';
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 24px;
+  height: 2px;
+  background: #ffffff;
+  box-shadow: 0 0 6px rgba(255, 255, 255, 0.9);
+}
+
+#hitmarker::before {
+  transform: translate(-50%, -50%) rotate(45deg);
+}
+
+#hitmarker::after {
+  transform: translate(-50%, -50%) rotate(-45deg);
+}
+
+#hitmarker.active {
+  opacity: 1;
+  transform: translate(-50%, -50%) scale(1.05);
+}
+
+#hitmarker.kill::before,
+#hitmarker.kill::after {
+  background: #ff2a2a;
+  height: 3px;
+  width: 30px;
+  box-shadow: 0 0 12px rgba(255, 42, 42, 1);
 }
 
 #interact-prompt {
@@ -428,19 +493,45 @@ html, body {
   bottom: 20px;
   right: 20px;
   display: flex;
-  gap: 10px;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 7px;
+  max-width: 560px;
 }
 
 .inv-slot {
   background: var(--panel);
   border: 1px solid rgba(255, 255, 255, 0.12);
-  width: 78px;
-  padding: 8px 6px;
+  width: 68px;
+  padding: 7px 5px;
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 3px;
+  gap: 2px;
   position: relative;
+  transition: border-color 0.15s ease, opacity 0.15s ease, box-shadow 0.15s ease;
+}
+
+.inv-slot.wingman-slot.equipped {
+  border-color: rgba(255, 110, 48, 0.85);
+  box-shadow: 0 0 14px rgba(255, 85, 30, 0.28);
+}
+
+.inv-slot.wingman-slot.equipped .inv-icon,
+.inv-slot.wingman-slot.equipped .inv-key {
+  color: #ff7a3b;
+}
+
+.inv-slot.wingman-slot.empty {
+  opacity: 0.52;
+}
+
+.inv-slot.arc-slot .inv-icon {
+  color: var(--watt);
+}
+
+.inv-slot.cooling {
+  opacity: 0.42;
 }
 
 .inv-key {

@@ -550,19 +550,59 @@ export class HorrorEngine {
   // Helper to draw articulated 3D Apex Legends character models
   drawLegendModel(textures, type, x, y, z, yaw, walkPhase, extra = {}) {
     const white = textures.white;
-    const bob = Math.abs(Math.sin(walkPhase)) * 0.08;
-    const swing = Math.sin(walkPhase) * 0.35;
+    const death = extra.deathProgress || 0;
+    const hitFlash = extra.hitFlash || 0;
+    const empStun = extra.empStun || 0;
+    const blind = extra.blind || 0;
+    const aliveScale = Math.max(0, 1 - death);
+
+    const bob = death > 0 ? 0 : Math.abs(Math.sin(walkPhase)) * 0.08;
+    const swing = death > 0 ? 0 : Math.sin(walkPhase) * 0.35;
+    const jitterX = empStun > 0 ? (Math.random() - 0.5) * 0.09 : 0;
+    const jitterZ = empStun > 0 ? (Math.random() - 0.5) * 0.09 : 0;
+
     const c = Math.cos(yaw);
     const s = Math.sin(yaw);
     const alpha = extra.alpha !== undefined ? extra.alpha : 1.0;
 
+    // Collapse backward onto the floor when killed
+    const fallAngle = death * (Math.PI * 0.48);
+    const cf = Math.cos(fallAngle);
+    const sf = Math.sin(fallAngle);
+
     // Local-to-world placement helper
     const part = (mesh, lx, ly, lz, sx, sy, sz, tint, emissive = [0, 0, 0], rx = 0, rz = 0) => {
-      const wx = x + lx * c + lz * s;
-      const wz = z - lx * s + lz * c;
-      const wy = y + ly + bob;
-      const m = mat4TRS(wx, wy, wz, rx, yaw, rz, sx, sy, sz);
-      this.drawMesh(mesh, white, m, { tint, emissive, alpha, specPower: 18 });
+      // Rotate local (ly, lz) around X for collapse animation
+      const lyR = ly * cf + lz * sf;
+      const lzR = -ly * sf + lz * cf;
+
+      const wx = x + jitterX + lx * c + lzR * s;
+      const wz = z + jitterZ - lx * s + lzR * c;
+      const wy = Math.max(0.11, y + lyR + bob - death * 0.06);
+
+      // Blend hit flash, EMP shock, or dim emissives on death
+      let em0 = emissive[0] * aliveScale;
+      let em1 = emissive[1] * aliveScale;
+      let em2 = emissive[2] * aliveScale;
+      if (hitFlash > 0) {
+        const f = hitFlash * 2.2;
+        em0 += 1.0 * f;
+        em1 += 0.25 * f;
+        em2 += 0.15 * f;
+      }
+      if (empStun > 0) {
+        const arc = 0.45 + 0.55 * Math.random();
+        em0 += 0.12 * arc;
+        em1 += 0.65 * arc;
+        em2 += 1.15 * arc;
+      } else if (blind > 0) {
+        em0 += 0.45;
+        em1 += 0.42;
+        em2 += 0.28;
+      }
+
+      const m = mat4TRS(wx, wy, wz, rx - fallAngle, yaw, rz, sx, sy, sz);
+      this.drawMesh(mesh, white, m, { tint, emissive: [em0, em1, em2], alpha, specPower: 18 });
     };
 
     if (type === 'caustic') {
@@ -590,7 +630,7 @@ export class HorrorEngine {
       part(this.meshes.box,  0.1, 1.94, 0.24, 0.12, 0.08, 0.05, [1, 1, 0.5], [0.95, 1.0, 0.15]);
     } else if (type === 'revenant') {
       // Tall, gaunt, twitchy simulacrum assassin
-      const twitch = Math.sin(walkPhase * 3.7) * 0.12;
+      const twitch = death > 0 ? 0 : Math.sin(walkPhase * 3.7) * 0.12;
       // Thin metallic legs
       part(this.meshes.box, -0.16, 0.5, 0, 0.12, 1.0, 0.14, [0.28, 0.27, 0.26], [0, 0, 0], swing * 0.7);
       part(this.meshes.box,  0.16, 0.5, 0, 0.12, 1.0, 0.14, [0.28, 0.27, 0.26], [0, 0, 0], -swing * 0.7);
@@ -639,6 +679,96 @@ export class HorrorEngine {
       // Blinding cyan eyes
       part(this.meshes.box, -0.08, 1.86, 0.19, 0.08, 0.06, 0.04, [0.7, 0.98, 1], [0.5, 1.5, 2.0]);
       part(this.meshes.box,  0.08, 1.86, 0.19, 0.08, 0.06, 0.04, [0.7, 0.98, 1], [0.5, 1.5, 2.0]);
+    }
+
+    // Crackling electric stun arcs around EMP-stunned Legends
+    if (empStun > 0 && death <= 0) {
+      for (let i = 0; i < 3; i++) {
+        const ang = (walkPhase * 5 + i * 2.1) % (Math.PI * 2);
+        const ax = Math.cos(ang) * 0.46;
+        const az = Math.sin(ang) * 0.46;
+        const ay = 0.8 + i * 0.42;
+        part(this.meshes.box, ax, ay, az, 0.06, 0.24, 0.06, [0.6, 0.95, 1.0], [0.4, 1.4, 2.0], ang, ang * 0.7);
+      }
+    }
+  }
+
+  // First-person 3D Wingman Heavy Revolver viewmodel rendered in foreground
+  drawWingmanViewmodel(textures, camPos, yaw, pitch, opts = {}) {
+    const gl = this.gl;
+    gl.clear(gl.DEPTH_BUFFER_BIT);
+
+    const white = textures.white;
+    const recoil = opts.recoil || 0;
+    const muzzleFlash = opts.muzzleFlash || 0;
+    const swayX = opts.swayX || 0;
+    const swayY = opts.swayY || 0;
+    const ammo = opts.ammo || 0;
+
+    // Camera basis vectors (right, up, forward)
+    const cy = Math.cos(yaw), sy = Math.sin(yaw);
+    const cp = Math.cos(pitch), sp = Math.sin(pitch);
+
+    const rx = cy, ry = 0, rz = sy;
+    const ux = -sy * sp, uy = cp, uz = cy * sp;
+    const fx = sy * cp, fy = sp, fz = -cy * cp;
+
+    // Base hand position in camera space (+right, +up, +forward)
+    const baseR = 0.26 + swayX;
+    const baseU = -0.22 + swayY + recoil * 0.05;
+    const baseF = 0.48 - recoil * 0.09;
+
+    const gunPitch = pitch + recoil * 0.44;
+    const gunYaw = -yaw;
+
+    // Place a local gun part (lx=right, ly=up, lz=forward from grip pivot)
+    const gp = Math.cos(gunPitch), gsp = Math.sin(gunPitch);
+    const gFx = sy * gp, gFy = gsp, gFz = -cy * gp;
+    const gUx = -sy * gsp, gUy = gp, gUz = cy * gsp;
+
+    const originX = camPos[0] + rx * baseR + ux * baseU + fx * baseF;
+    const originY = camPos[1] + ry * baseR + uy * baseU + fy * baseF;
+    const originZ = camPos[2] + rz * baseR + uz * baseU + fz * baseF;
+
+    const gPart = (mesh, lx, ly, lz, sx, syS, sz, tint, emissive = [0, 0, 0], localRx = 0, localRz = 0) => {
+      const wx = originX + rx * lx + gUx * ly + gFx * lz;
+      const wy = originY + ry * lx + gUy * ly + gFy * lz;
+      const wz = originZ + rz * lx + gUz * ly + gFz * lz;
+      const m = mat4TRS(wx, wy, wz, gunPitch + localRx, gunYaw, localRz, sx, syS, sz);
+      this.drawMesh(mesh, white, m, { tint, emissive, specPower: 48 });
+    };
+
+    // Tactical gloved hand & angled revolver grip
+    gPart(this.meshes.box, 0, -0.09, -0.03, 0.052, 0.13, 0.068, [0.13, 0.14, 0.15], [0.02, 0.02, 0.02], -0.28);
+    // Heavy angular Wingman lower frame
+    gPart(this.meshes.box, 0, 0.0, 0.07, 0.056, 0.072, 0.26, [0.18, 0.2, 0.22], [0.03, 0.035, 0.04]);
+    // Iconic tall Wingman upper barrel shroud
+    gPart(this.meshes.box, 0, 0.048, 0.11, 0.046, 0.052, 0.30, [0.27, 0.29, 0.31], [0.04, 0.045, 0.05]);
+    // Heavy outer muzzle compensator
+    gPart(this.meshes.box, 0, 0.032, 0.255, 0.052, 0.075, 0.055, [0.14, 0.15, 0.16], [0.02, 0.02, 0.02]);
+    // Signature Apex Wingman revolving cylinder
+    gPart(this.meshes.cylinder, 0, 0.015, 0.045, 0.076, 0.095, 0.076, [0.34, 0.32, 0.28], [0.05, 0.045, 0.035], Math.PI / 2, recoil * 1.4);
+    // Red-gold Apex side stripe accent
+    gPart(this.meshes.box, -0.026, 0.048, 0.12, 0.008, 0.016, 0.20, [0.95, 0.3, 0.15], [0.45, 0.12, 0.05]);
+    // Glowing tritium iron sights (rear posts + front blade)
+    gPart(this.meshes.box, -0.014, 0.082, -0.02, 0.008, 0.014, 0.014, [0.6, 1.0, 0.3], [0.45, 0.95, 0.18]);
+    gPart(this.meshes.box,  0.014, 0.082, -0.02, 0.008, 0.014, 0.014, [0.6, 1.0, 0.3], [0.45, 0.95, 0.18]);
+    gPart(this.meshes.box,  0.0,   0.084,  0.24, 0.008, 0.018, 0.014, [1.0, 0.35, 0.15], [1.1, 0.28, 0.1]);
+
+    // Ammo status LED indicator on rear receiver
+    const ledCol =
+      ammo <= 0
+        ? [0.2, 0.04, 0.04]
+        : ammo === 1
+        ? [1.2, 0.18, 0.1]
+        : [0.35, 1.0, 0.25];
+    gPart(this.meshes.box, 0, 0.062, -0.042, 0.026, 0.012, 0.008, [1, 1, 1], ledCol);
+
+    // Muzzle flash burst on shot!
+    if (muzzleFlash > 0) {
+      const s = 0.08 + muzzleFlash * 0.22;
+      gPart(this.meshes.box, 0, 0.042, 0.31, s, s * 0.45, s * 0.9, [1.0, 0.85, 0.35], [2.4, 1.6, 0.5], 0, muzzleFlash * 6);
+      gPart(this.meshes.box, 0, 0.042, 0.31, s * 0.45, s, s * 0.9, [1.0, 0.92, 0.55], [2.4, 1.8, 0.7], 0, muzzleFlash * 6);
     }
   }
 }

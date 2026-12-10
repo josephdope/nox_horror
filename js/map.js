@@ -167,18 +167,34 @@ export class FacilityMap {
       this.patrolPoints.push(cellToWorld(c, r));
     }
 
-    // Populate Supply Bins with varied loot & guaranteed jump-scare traps!
-    const lootPool = [
-      'battery', 'syringe', 'decoy', 'scare_revenant',
-      'battery', 'scare_caustic', 'syringe', 'decoy',
-      'battery', 'scare_revenant'
+    // Populate Supply Bins with Wingman revolvers (5 bullets each), Arc Stars, supplies & jump-scare traps!
+    // Guarantee at least 1 Wingman spawns in the southern/central wing (row >= 16) for early combat access.
+    const southIndices = [];
+    binCoords.forEach((b, i) => {
+      if (b.row >= 16) southIndices.push(i);
+    });
+    const guaranteedWingmanIdx =
+      southIndices.length > 0
+        ? southIndices[Math.floor(Math.random() * southIndices.length)]
+        : 0;
+
+    const remainingLoot = [
+      'wingman',
+      'wingman',
+      'arc_star',
+      'arc_star',
+      'battery',
+      'syringe',
+      'scare_revenant',
+      'scare_caustic',
     ];
-    // Shuffle lootPool
-    for (let i = lootPool.length - 1; i > 0; i--) {
+    // Shuffle remainingLoot
+    for (let i = remainingLoot.length - 1; i > 0; i--) {
       const j = Math.floor(Math.random() * (i + 1));
-      [lootPool[i], lootPool[j]] = [lootPool[j], lootPool[i]];
+      [remainingLoot[i], remainingLoot[j]] = [remainingLoot[j], remainingLoot[i]];
     }
 
+    let remCursor = 0;
     binCoords.forEach((b, idx) => {
       // Orient bin away from nearest adjacent wall
       let yaw = 0;
@@ -187,6 +203,11 @@ export class FacilityMap {
       else if (this.isWallCell(b.col - 1, b.row)) yaw = Math.PI / 2;
       else if (this.isWallCell(b.col + 1, b.row)) yaw = -Math.PI / 2;
 
+      const contents =
+        idx === guaranteedWingmanIdx
+          ? 'wingman'
+          : remainingLoot[remCursor++ % remainingLoot.length];
+
       this.supplyBins.push({
         id: idx,
         x: b.x,
@@ -194,7 +215,7 @@ export class FacilityMap {
         yaw,
         opened: false,
         openProgress: 0,
-        contents: lootPool[idx % lootPool.length],
+        contents,
       });
     });
   }
@@ -256,6 +277,33 @@ export class FacilityMap {
       if (this.isWallCell(col, row)) return false;
     }
     return true;
+  }
+
+  // 3D raycast against walls, crates, floor, and ceiling for weapon hitscan & projectiles
+  raycastWorld(ox, oy, oz, dx, dy, dz, maxDist = 40) {
+    const step = 0.14;
+    const steps = Math.ceil(maxDist / step);
+    for (let i = 1; i <= steps; i++) {
+      const dist = i * step;
+      const rx = ox + dx * dist;
+      const ry = oy + dy * dist;
+      const rz = oz + dz * dist;
+      if (ry <= 0.02 || ry >= WALL_HEIGHT - 0.02) {
+        return { hit: true, dist, x: rx, y: Math.max(0.02, Math.min(WALL_HEIGHT - 0.02, ry)), z: rz, surface: 'floor' };
+      }
+      const { col, row } = worldToCell(rx, rz);
+      if (this.isWallCell(col, row)) {
+        return { hit: true, dist, x: rx, y: ry, z: rz, surface: 'wall' };
+      }
+      if (ry < 1.28) {
+        for (const cr of this.crates) {
+          if (Math.abs(rx - cr.x) < cr.halfSize && Math.abs(rz - cr.z) < cr.halfSize) {
+            return { hit: true, dist, x: rx, y: ry, z: rz, surface: 'crate' };
+          }
+        }
+      }
+    }
+    return { hit: false, dist: maxDist, x: ox + dx * maxDist, y: oy + dy * maxDist, z: oz + dz * maxDist, surface: null };
   }
 
   // Upload static walls, crates, floor, ceiling into WebGL2 batches

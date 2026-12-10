@@ -473,4 +473,240 @@ export class HorrorAudio {
     nSrc.start(now);
     nSrc.stop(now + dur);
   }
+
+  // Iconic heavy Wingman revolver hand-cannon blast
+  playWingmanShot() {
+    if (!this.ctx) return;
+    const now = this.ctx.currentTime;
+
+    // 1. Sub-bass punch
+    const sub = this.ctx.createOscillator();
+    const subG = this.ctx.createGain();
+    sub.type = 'triangle';
+    sub.frequency.setValueAtTime(195, now);
+    sub.frequency.exponentialRampToValueAtTime(34, now + 0.22);
+    subG.gain.setValueAtTime(0.88, now);
+    subG.gain.exponentialRampToValueAtTime(0.001, now + 0.26);
+    sub.connect(subG);
+    subG.connect(this.master);
+    sub.start(now);
+    sub.stop(now + 0.28);
+
+    // 2. Heavy distorted gunshot crack
+    const nSrc = this.ctx.createBufferSource();
+    nSrc.buffer = this.noiseBuffer;
+    const bp = this.ctx.createBiquadFilter();
+    bp.type = 'bandpass';
+    bp.frequency.setValueAtTime(1650, now);
+    bp.frequency.exponentialRampToValueAtTime(360, now + 0.34);
+    bp.Q.value = 0.65;
+    const ws = this.ctx.createWaveShaper();
+    ws.curve = this._makeDistortionCurve(110);
+    const ng = this.ctx.createGain();
+    ng.gain.setValueAtTime(0.85, now);
+    ng.gain.exponentialRampToValueAtTime(0.001, now + 0.38);
+    nSrc.connect(bp);
+    bp.connect(ws);
+    ws.connect(ng);
+    ng.connect(this.master);
+    nSrc.start(now);
+    nSrc.stop(now + 0.4);
+
+    // 3. Metallic Wingman cylinder ping/echo
+    const ping = this.ctx.createOscillator();
+    const pg = this.ctx.createGain();
+    ping.type = 'sawtooth';
+    ping.frequency.setValueAtTime(1240, now + 0.01);
+    ping.frequency.exponentialRampToValueAtTime(520, now + 0.14);
+    pg.gain.setValueAtTime(0.22, now + 0.01);
+    pg.gain.exponentialRampToValueAtTime(0.001, now + 0.16);
+    ping.connect(pg);
+    pg.connect(this.master);
+    ping.start(now + 0.01);
+    ping.stop(now + 0.18);
+  }
+
+  playDryFire() {
+    if (!this.ctx) return;
+    const now = this.ctx.currentTime;
+    const osc = this.ctx.createOscillator();
+    const g = this.ctx.createGain();
+    osc.type = 'square';
+    osc.frequency.setValueAtTime(1800, now);
+    osc.frequency.exponentialRampToValueAtTime(420, now + 0.03);
+    g.gain.setValueAtTime(0.2, now);
+    g.gain.exponentialRampToValueAtTime(0.001, now + 0.035);
+    osc.connect(g);
+    g.connect(this.master);
+    osc.start(now);
+    osc.stop(now + 0.04);
+  }
+
+  // Apex-style hitmarker & Legend elimination sound
+  playHitConfirm(killed = false) {
+    if (!this.ctx) return;
+    const now = this.ctx.currentTime;
+
+    // Crisp impact tick
+    const osc = this.ctx.createOscillator();
+    const g = this.ctx.createGain();
+    osc.type = 'triangle';
+    osc.frequency.setValueAtTime(killed ? 1560 : 980, now);
+    osc.frequency.exponentialRampToValueAtTime(killed ? 620 : 420, now + 0.09);
+    g.gain.setValueAtTime(0.36, now);
+    g.gain.exponentialRampToValueAtTime(0.001, now + 0.11);
+    osc.connect(g);
+    g.connect(this.master);
+    osc.start(now);
+    osc.stop(now + 0.12);
+
+    if (killed) {
+      // Heavy elimination confirmation chime + metallic collapse thud
+      const notes = [660, 990, 1320];
+      notes.forEach((freq, idx) => {
+        const o = this.ctx.createOscillator();
+        const og = this.ctx.createGain();
+        o.type = 'sine';
+        o.frequency.setValueAtTime(freq, now + 0.05 + idx * 0.055);
+        og.gain.setValueAtTime(0.24, now + 0.05 + idx * 0.055);
+        og.gain.exponentialRampToValueAtTime(0.001, now + 0.35 + idx * 0.055);
+        o.connect(og);
+        og.connect(this.master);
+        o.start(now + 0.05 + idx * 0.055);
+        o.stop(now + 0.38 + idx * 0.055);
+      });
+
+      const thud = this.ctx.createOscillator();
+      const tg = this.ctx.createGain();
+      thud.type = 'sine';
+      thud.frequency.setValueAtTime(110, now + 0.18);
+      thud.frequency.exponentialRampToValueAtTime(26, now + 0.55);
+      tg.gain.setValueAtTime(0.5, now + 0.18);
+      tg.gain.exponentialRampToValueAtTime(0.001, now + 0.6);
+      thud.connect(tg);
+      tg.connect(this.master);
+      thud.start(now + 0.18);
+      thud.stop(now + 0.62);
+    }
+  }
+
+  playArcStarThrow() {
+    if (!this.ctx) return;
+    const now = this.ctx.currentTime;
+    const src = this.ctx.createBufferSource();
+    src.buffer = this.noiseBuffer;
+    const bp = this.ctx.createBiquadFilter();
+    bp.type = 'bandpass';
+    bp.frequency.setValueAtTime(600, now);
+    bp.frequency.exponentialRampToValueAtTime(2400, now + 0.14);
+    bp.Q.value = 2.0;
+    const g = this.ctx.createGain();
+    g.gain.setValueAtTime(0.26, now);
+    g.gain.exponentialRampToValueAtTime(0.001, now + 0.16);
+    src.connect(bp);
+    bp.connect(g);
+    g.connect(this.master);
+    src.start(now);
+    src.stop(now + 0.18);
+  }
+
+  playArcStarStick() {
+    if (!this.ctx) return;
+    const now = this.ctx.currentTime;
+    const osc = this.ctx.createOscillator();
+    const g = this.ctx.createGain();
+    osc.type = 'sawtooth';
+    osc.frequency.setValueAtTime(720, now);
+    osc.frequency.exponentialRampToValueAtTime(2150, now + 0.72);
+    g.gain.setValueAtTime(0.18, now);
+    g.gain.linearRampToValueAtTime(0.32, now + 0.68);
+    g.gain.exponentialRampToValueAtTime(0.001, now + 0.76);
+    osc.connect(g);
+    g.connect(this.master);
+    osc.start(now);
+    osc.stop(now + 0.78);
+  }
+
+  playArcStarDetonate() {
+    if (!this.ctx) return;
+    const now = this.ctx.currentTime;
+
+    // EMP bass wave
+    const sub = this.ctx.createOscillator();
+    const sg = this.ctx.createGain();
+    sub.type = 'sine';
+    sub.frequency.setValueAtTime(160, now);
+    sub.frequency.exponentialRampToValueAtTime(28, now + 0.48);
+    sg.gain.setValueAtTime(0.85, now);
+    sg.gain.exponentialRampToValueAtTime(0.001, now + 0.54);
+    sub.connect(sg);
+    sg.connect(this.master);
+    sub.start(now);
+    sub.stop(now + 0.56);
+
+    // Crackling arc discharge
+    const osc = this.ctx.createOscillator();
+    osc.type = 'sawtooth';
+    osc.frequency.setValueAtTime(1600, now);
+    osc.frequency.setValueAtTime(420, now + 0.05);
+    osc.frequency.setValueAtTime(2200, now + 0.1);
+    osc.frequency.exponentialRampToValueAtTime(180, now + 0.45);
+    const ws = this.ctx.createWaveShaper();
+    ws.curve = this._makeDistortionCurve(140);
+    const og = this.ctx.createGain();
+    og.gain.setValueAtTime(0.45, now);
+    og.gain.exponentialRampToValueAtTime(0.001, now + 0.48);
+    osc.connect(ws);
+    ws.connect(og);
+    og.connect(this.master);
+    osc.start(now);
+    osc.stop(now + 0.5);
+  }
+
+  playFlashStrobe() {
+    if (!this.ctx) return;
+    const now = this.ctx.currentTime;
+    // High-voltage camera-flash capacitor pop + UV hum
+    const osc = this.ctx.createOscillator();
+    const g = this.ctx.createGain();
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(2800, now);
+    osc.frequency.exponentialRampToValueAtTime(480, now + 0.35);
+    g.gain.setValueAtTime(0.42, now);
+    g.gain.exponentialRampToValueAtTime(0.001, now + 0.38);
+    osc.connect(g);
+    g.connect(this.master);
+    osc.start(now);
+    osc.stop(now + 0.4);
+
+    const nSrc = this.ctx.createBufferSource();
+    nSrc.buffer = this.noiseBuffer;
+    const hp = this.ctx.createBiquadFilter();
+    hp.type = 'highpass';
+    hp.frequency.value = 1800;
+    const ng = this.ctx.createGain();
+    ng.gain.setValueAtTime(0.45, now);
+    ng.gain.exponentialRampToValueAtTime(0.001, now + 0.2);
+    nSrc.connect(hp);
+    hp.connect(ng);
+    ng.connect(this.master);
+    nSrc.start(now);
+    nSrc.stop(now + 0.22);
+  }
+
+  playMeleeShove(hit = false) {
+    if (!this.ctx) return;
+    const now = this.ctx.currentTime;
+    const osc = this.ctx.createOscillator();
+    const g = this.ctx.createGain();
+    osc.type = hit ? 'triangle' : 'sine';
+    osc.frequency.setValueAtTime(hit ? 175 : 240, now);
+    osc.frequency.exponentialRampToValueAtTime(hit ? 38 : 85, now + 0.16);
+    g.gain.setValueAtTime(hit ? 0.62 : 0.24, now);
+    g.gain.exponentialRampToValueAtTime(0.001, now + 0.18);
+    osc.connect(g);
+    g.connect(this.master);
+    osc.start(now);
+    osc.stop(now + 0.2);
+  }
 }

@@ -62,6 +62,7 @@ export const LEGEND_QUOTES = {
   caustic: {
     name: 'CAUSTIC',
     death: '"I observe the field from a plateau you cannot even comprehend."',
+    eliminated: '"Impossible... the test subject... inverted the hypothesis..."',
     radio: [
       '"Marvelous... another willing test subject enters the chamber."',
       '"Breathe it in. Science demands a repeatable outcome."',
@@ -72,6 +73,7 @@ export const LEGEND_QUOTES = {
   revenant: {
     name: 'REVENANT',
     death: '"Shut it, skinbag. You were already dead the moment you walked in."',
+    eliminated: '"Ghhk—! You think... killing this shell... stops me...?"',
     radio: [
       '"Scream. Make sure everyone can hear you."',
       '"I’m right behind you, skinbag..."',
@@ -81,6 +83,7 @@ export const LEGEND_QUOTES = {
   bloodhound: {
     name: 'BLOODHOUND',
     death: '"The hunt concludes. The Allfather claims another."',
+    eliminated: '"The prey... becomes the hunter... Allfather, guide me..."',
     radio: [
       '"ALLFATHER, GIVE ME SIGHT!"',
       '"I bathe in the bloth. You cannot hide in the dark."',
@@ -90,6 +93,7 @@ export const LEGEND_QUOTES = {
   wattson: {
     name: 'WATTSON',
     death: '"Currents never lie. Your circuit is closed."',
+    eliminated: '"Circuit... broken..."',
     radio: [
       '"*Bzzt*—Perimeter security... compromised. Watch the fences..."',
       '"High voltage surge detected in the corridor..."',
@@ -130,7 +134,7 @@ export class LegendStalker {
       this.attackDamage = 45;
     }
 
-    this.state = 'patrol'; // patrol | investigate | chase
+    this.state = 'patrol'; // patrol | investigate | chase | dead
     this.targetX = spawnX;
     this.targetZ = spawnZ;
     this.alertTimer = 0;
@@ -138,9 +142,19 @@ export class LegendStalker {
     this.abilityCooldown = type === 'bloodhound' ? 16 : 12;
     this.huntingBoost = 0;
     this.stunTimer = 0;
+
+    // Combat health & status (dies in 2 Wingman shots)
+    this.maxHp = 2;
+    this.hp = 2;
+    this.alive = true;
+    this.deathProgress = 0;
+    this.hitFlash = 0;
+    this.empStunTimer = 0;
+    this.blindTimer = 0;
   }
 
   alertTo(x, z, duration = 7.0) {
+    if (!this.alive) return;
     if (this.state !== 'chase') {
       this.state = 'investigate';
     }
@@ -149,12 +163,59 @@ export class LegendStalker {
     this.alertTimer = Math.max(this.alertTimer, duration);
   }
 
+  applyStun(duration, kind = 'generic', knockX = 0, knockZ = 0, map = null) {
+    if (!this.alive) return;
+    this.stunTimer = Math.max(this.stunTimer, duration);
+    if (kind === 'emp') this.empStunTimer = Math.max(this.empStunTimer, duration);
+    if (kind === 'blind') this.blindTimer = Math.max(this.blindTimer, duration);
+    if (map && (knockX !== 0 || knockZ !== 0)) {
+      const moved = map.moveWithCollision(this.x, this.z, knockX, knockZ, 0.38, true);
+      this.x = moved.x;
+      this.z = moved.z;
+    }
+  }
+
+  takeDamage(amount, map, knockX = 0, knockZ = 0) {
+    if (!this.alive) return { killed: false, alreadyDead: true, hp: 0, maxHp: this.maxHp };
+    this.hp = Math.max(0, this.hp - amount);
+    this.hitFlash = 0.42;
+
+    if (map && (knockX !== 0 || knockZ !== 0)) {
+      const moved = map.moveWithCollision(this.x, this.z, knockX, knockZ, 0.38, true);
+      this.x = moved.x;
+      this.z = moved.z;
+    }
+
+    if (this.hp <= 0) {
+      this.alive = false;
+      this.state = 'dead';
+      this.huntingBoost = 0;
+      this.empStunTimer = 0;
+      this.blindTimer = 0;
+      this.stunTimer = 0;
+      return { killed: true, alreadyDead: false, hp: 0, maxHp: this.maxHp };
+    }
+
+    // Wounded stagger — buys breathing room to line up the second shot or flee
+    this.stunTimer = Math.max(this.stunTimer, 1.35);
+    return { killed: false, alreadyDead: false, hp: this.hp, maxHp: this.maxHp };
+  }
+
   update(dt, ctx) {
     const { map, player, audio, onRadarPing, onAttack, onSonar, onSilence, difficulty } = ctx;
+
+    if (this.hitFlash > 0) this.hitFlash = Math.max(0, this.hitFlash - dt);
+
+    if (!this.alive) {
+      this.deathProgress = Math.min(1, this.deathProgress + dt * 2.1);
+      return;
+    }
 
     if (this.attackCooldown > 0) this.attackCooldown -= dt;
     if (this.abilityCooldown > 0) this.abilityCooldown -= dt;
     if (this.huntingBoost > 0) this.huntingBoost -= dt;
+    if (this.empStunTimer > 0) this.empStunTimer = Math.max(0, this.empStunTimer - dt);
+    if (this.blindTimer > 0) this.blindTimer = Math.max(0, this.blindTimer - dt);
     if (this.stunTimer > 0) {
       this.stunTimer -= dt;
       return;

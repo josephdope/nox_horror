@@ -53,11 +53,21 @@ class ExperimentNoxGame {
       valBattery: document.getElementById('val-battery'),
       countSyringe: document.getElementById('count-syringe'),
       countDecoy: document.getElementById('count-decoy'),
+      countArc: document.getElementById('count-arc'),
+      countAmmo: document.getElementById('count-ammo'),
+      slotWingman: document.getElementById('slot-wingman'),
+      slotArc: document.getElementById('slot-arc'),
+      slotStrobe: document.getElementById('slot-strobe'),
+      slotShove: document.getElementById('slot-shove'),
       stanceText: document.getElementById('stance-text'),
+      crosshair: document.getElementById('crosshair'),
+      hitmarker: document.getElementById('hitmarker'),
+      huntersCount: document.getElementById('hunters-count'),
       fxGas: document.getElementById('fx-gas'),
       fxDamage: document.getElementById('fx-damage'),
       fxShock: document.getElementById('fx-shock'),
       fxSilence: document.getElementById('fx-silence'),
+      fxStrobe: document.getElementById('fx-strobe'),
       deathKiller: document.getElementById('death-killer'),
       deathQuote: document.getElementById('death-quote'),
       deathStats: document.getElementById('death-stats'),
@@ -101,6 +111,18 @@ class ExperimentNoxGame {
       moving: false,
       syringes: difficulty === 'nightmare' ? 1 : 2,
       decoys: 2,
+      arcStars: difficulty === 'nightmare' ? 1 : 2,
+      hasWingman: false,
+      wingmanAmmo: 0,
+      wingmanCooldown: 0,
+      wingmanRecoil: 0,
+      muzzleFlash: 0,
+      arcCooldown: 0,
+      strobeCooldown: 0,
+      strobeFlash: 0,
+      shoveCooldown: 0,
+      hitmarkerTimer: 0,
+      hitmarkerKill: false,
       keycards: 0,
       bobPhase: 0,
       stepTimer: 0,
@@ -127,6 +149,9 @@ class ExperimentNoxGame {
     this.scareDirector = new ScareDirector(difficulty);
     this.radarPings = [];
     this.activeDecoy = null;
+    this.arcProjectiles = [];
+    this.tracers = [];
+    this.empBlasts = [];
     this.sonar = { active: false, origin: [0, 1.5, 0], radius: 0, alpha: 0 };
     this.heartbeatTimer = 0;
     this.radioTimer = 0;
@@ -139,6 +164,7 @@ class ExperimentNoxGame {
       scaresSurvived: 0,
       binsOpened: 0,
       trapsDisarmed: 0,
+      legendsEliminated: 0,
     };
 
     if (!previewOnly) {
@@ -195,6 +221,13 @@ class ExperimentNoxGame {
       if (code === 'KeyE') this._tryInteract();
       if (code === 'KeyQ') this._useSyringe();
       if (code === 'KeyG') this._throwDecoy();
+      if (code === 'KeyR') this._throwArcStar();
+      if (code === 'KeyX') this._triggerFlashStrobe();
+      if (code === 'KeyV') this._meleeShove();
+      if (code === 'Space') {
+        e.preventDefault();
+        this._fireWingman();
+      }
     });
 
     window.addEventListener('keyup', (e) => {
@@ -231,11 +264,23 @@ class ExperimentNoxGame {
     });
 
     this.canvas.addEventListener('mousedown', (e) => {
-      if (this.state === 'playing' && !this.pointerLocked) {
+      if (this.state !== 'playing') return;
+      if (e.button === 2) {
+        this._throwArcStar();
+        return;
+      }
+      if (e.button === 0 && this.pointerLocked) {
+        this._fireWingman();
+        return;
+      }
+      if (!this.pointerLocked && e.button === 0) {
         this.mouseDragging = true;
         this.lastMouseX = e.clientX;
         this.lastMouseY = e.clientY;
       }
+    });
+    this.canvas.addEventListener('contextmenu', (e) => {
+      e.preventDefault();
     });
     window.addEventListener('mouseup', () => {
       this.mouseDragging = false;
@@ -352,7 +397,387 @@ class ExperimentNoxGame {
     this.audio.playDecoyPing();
     this._showToast('SOUND DECOY DEPLOYED — LURING HUNTERS');
     for (const l of this.legends) {
-      l.alertTo(dx, dz, 6.5);
+      if (l.alive) l.alertTo(dx, dz, 6.5);
+    }
+  }
+
+  _onLegendDamaged(legend, amount, knockX = 0, knockZ = 0, sourceLabel = 'WINGMAN') {
+    const res = legend.takeDamage(amount, this.map, knockX, knockZ);
+    if (res.alreadyDead) return res;
+
+    this.player.hitmarkerTimer = res.killed ? 0.5 : 0.3;
+    this.player.hitmarkerKill = res.killed;
+    this.audio.playHitConfirm(res.killed);
+
+    const q = LEGEND_QUOTES[legend.type];
+    if (res.killed) {
+      this.stats.legendsEliminated++;
+      const aliveCount = this.legends.filter((l) => l.alive).length;
+      this._showToast(
+        aliveCount === 0
+          ? `ELIMINATED ${q.name}! ALL HUNTERS DOWN!`
+          : `ELIMINATED ${q.name}! (${aliveCount} HUNTER${aliveCount === 1 ? '' : 'S'} LEFT)`
+      );
+      this._showRadio(legend.type, `${q.name} // TERMINATED`, q.eliminated, 4.4);
+    } else {
+      this._showToast(`${q.name} HIT BY ${sourceLabel}! (${res.hp}/${res.maxHp} HP — 1 SHOT LEFT!)`);
+      legend.alertTo(this.player.x, this.player.z, 7.5);
+    }
+    return res;
+  }
+
+  _fireWingman() {
+    const p = this.player;
+    if (!p.hasWingman) {
+      if (p.wingmanCooldown <= 0) {
+        p.wingmanCooldown = 0.5;
+        this._showToast('NO WINGMAN — LOOT APEX SUPPLY BINS! ([R] ARC STAR / [X] STROBE / [V] SHOVE)');
+      }
+      return;
+    }
+    if (p.wingmanCooldown > 0) return;
+
+    if (p.wingmanAmmo <= 0) {
+      p.wingmanCooldown = 0.28;
+      this.audio.playDryFire();
+      this._showToast('WINGMAN EMPTY — SEARCH SUPPLY BINS FOR MORE ROUNDS');
+      return;
+    }
+
+    p.wingmanAmmo--;
+    p.wingmanCooldown = 0.38;
+    p.wingmanRecoil = 1.0;
+    p.muzzleFlash = 0.14;
+    p.shake = Math.max(p.shake, 0.28);
+    p.pitch = Math.min(1.05, p.pitch + 0.04);
+
+    this.audio.playWingmanShot();
+
+    // Gunshot noise alerts surviving hunters across nearby corridors
+    for (const l of this.legends) {
+      if (!l.alive) continue;
+      if (Math.hypot(l.x - p.x, l.z - p.z) < 26) {
+        l.alertTo(p.x, p.z, 8.5);
+      }
+    }
+
+    // Compute aim ray
+    const dirX = Math.sin(p.yaw) * Math.cos(p.pitch);
+    const dirY = Math.sin(p.pitch);
+    const dirZ = -Math.cos(p.yaw) * Math.cos(p.pitch);
+    const ox = p.x;
+    const oy = p.y;
+    const oz = p.z;
+
+    const wallHit = this.map.raycastWorld(ox, oy, oz, dirX, dirY, dirZ, 40);
+    let bestDist = wallHit.dist;
+    let hitPoint = { x: wallHit.x, y: wallHit.y, z: wallHit.z };
+    let hitType = wallHit.hit ? 'wall' : 'none';
+    let hitTarget = null;
+
+    // Helper: ray-vs-vertical-cylinder test
+    const testCylinder = (cx, cz, radius, minY, maxY) => {
+      const toX = cx - ox;
+      const toZ = cz - oz;
+      const horizLenSq = dirX * dirX + dirZ * dirZ;
+      if (horizLenSq < 1e-6) return null;
+      // Closest approach in XZ along ray parameter t
+      const tProj = (toX * dirX + toZ * dirZ) / horizLenSq;
+      if (tProj < 0.1 || tProj > bestDist) return null;
+      const px = ox + dirX * tProj;
+      const pz = oz + dirZ * tProj;
+      const dXZ = Math.hypot(px - cx, pz - cz);
+      if (dXZ > radius) return null;
+      const py = oy + dirY * tProj;
+      if (py < minY || py > maxY) return null;
+      return { dist: tProj, x: px, y: py, z: pz };
+    };
+
+    // 1. Check alive hunting Legends (2 shots to kill!)
+    for (const l of this.legends) {
+      if (!l.alive) continue;
+      const hit = testCylinder(l.x, l.z, 0.64, 0.0, 2.38);
+      if (hit && hit.dist < bestDist) {
+        bestDist = hit.dist;
+        hitPoint = hit;
+        hitType = 'legend';
+        hitTarget = l;
+      }
+    }
+
+    // 2. Check Hallway Apparition (shooting banishes phantom!)
+    const app = this.scareDirector.apparition;
+    if (app) {
+      const hit = testCylinder(app.x, app.z, 0.68, 0.0, 2.38);
+      if (hit && hit.dist < bestDist) {
+        bestDist = hit.dist;
+        hitPoint = hit;
+        hitType = 'apparition';
+        hitTarget = app;
+      }
+    }
+
+    // 3. Check Caustic Nox Gas Barrels (shoot to safely neutralize!)
+    for (const trap of this.map.gasTraps) {
+      if (trap.disarmed || trap.triggered) continue;
+      const hit = testCylinder(trap.x, trap.z, 0.56, 0.0, 1.05);
+      if (hit && hit.dist < bestDist) {
+        bestDist = hit.dist;
+        hitPoint = hit;
+        hitType = 'gas_trap';
+        hitTarget = trap;
+      }
+    }
+
+    // 4. Check Wattson Electric Fence Pylons (shoot either post to short out fence!)
+    for (const f of this.map.fences) {
+      if (!f.active) continue;
+      for (const side of [-1.2, 1.2]) {
+        const hit = testCylinder(f.x, f.z + side, 0.42, 0.0, 2.05);
+        if (hit && hit.dist < bestDist) {
+          bestDist = hit.dist;
+          hitPoint = hit;
+          hitType = 'fence';
+          hitTarget = f;
+        }
+      }
+    }
+
+    // Visual bullet tracer from muzzle to impact
+    const rightX = Math.cos(p.yaw);
+    const rightZ = Math.sin(p.yaw);
+    const startX = ox + rightX * 0.22 + dirX * 0.55;
+    const startY = oy - 0.14 + dirY * 0.55;
+    const startZ = oz + rightZ * 0.22 + dirZ * 0.55;
+
+    this.tracers.push({
+      x1: startX, y1: startY, z1: startZ,
+      x2: hitPoint.x, y2: hitPoint.y, z2: hitPoint.z,
+      life: 0.16,
+      maxLife: 0.16,
+      color: hitType === 'legend' ? [1.0, 0.28, 0.18] : [1.0, 0.85, 0.35],
+    });
+
+    // Apply hit outcome
+    if (hitType === 'legend' && hitTarget) {
+      this._onLegendDamaged(hitTarget, 1, dirX * 0.85, dirZ * 0.85, 'WINGMAN');
+    } else if (hitType === 'apparition') {
+      this.scareDirector.apparition = null;
+      this.player.hitmarkerTimer = 0.25;
+      this.player.hitmarkerKill = false;
+      this.audio.playHitConfirm(false);
+      this._showToast('PHANTOM DISPERSED!');
+    } else if (hitType === 'gas_trap' && hitTarget) {
+      hitTarget.disarmed = true;
+      this.stats.trapsDisarmed++;
+      this.player.hitmarkerTimer = 0.22;
+      this.player.hitmarkerKill = false;
+      this.audio.playHitConfirm(false);
+      this._showToast('NOX BARREL DESTROYED!');
+    } else if (hitType === 'fence' && hitTarget) {
+      hitTarget.active = false;
+      hitTarget.disabledTimer = 22.0;
+      this.player.hitmarkerTimer = 0.22;
+      this.player.hitmarkerKill = false;
+      this.audio.playElectricZap(0);
+      this._showToast('WATTSON PYLON SHOT — FENCE DISABLED (22s)');
+    }
+  }
+
+  _throwArcStar() {
+    const p = this.player;
+    if (p.arcCooldown > 0) return;
+    if (p.arcStars <= 0) {
+      this._showToast('NO ARC STARS LEFT — LOOT APEX SUPPLY BINS');
+      return;
+    }
+
+    p.arcStars--;
+    p.arcCooldown = 0.65;
+    this.audio.playArcStarThrow();
+
+    const dirX = Math.sin(p.yaw) * Math.cos(p.pitch);
+    const dirY = Math.sin(p.pitch) + 0.08;
+    const dirZ = -Math.cos(p.yaw) * Math.cos(p.pitch);
+    const speed = 19.5;
+
+    this.arcProjectiles.push({
+      x: p.x + dirX * 0.55,
+      y: p.y - 0.1 + dirY * 0.55,
+      z: p.z + dirZ * 0.55,
+      vx: dirX * speed,
+      vy: dirY * speed,
+      vz: dirZ * speed,
+      spin: 0,
+      stuck: false,
+      stuckLegend: null,
+      fuse: 0.8,
+      flightTime: 0,
+    });
+  }
+
+  _detonateArcStar(arc) {
+    this.audio.playArcStarDetonate();
+    this.empBlasts.push({
+      x: arc.x,
+      y: Math.max(0.4, arc.y),
+      z: arc.z,
+      radius: 0.4,
+      maxRadius: 4.8,
+      life: 0.45,
+      maxLife: 0.45,
+    });
+
+    const dToPlayer = Math.hypot(arc.x - this.player.x, arc.z - this.player.z);
+    if (dToPlayer < 12) {
+      this.player.shake = Math.max(this.player.shake, (1 - dToPlayer / 12) * 0.5);
+    }
+
+    let stunnedCount = 0;
+    for (const l of this.legends) {
+      if (!l.alive) continue;
+      const d = Math.hypot(l.x - arc.x, l.z - arc.z);
+      const isDirectStick = arc.stuckLegend === l;
+      if (isDirectStick || d < 4.8) {
+        stunnedCount++;
+        const awayX = d > 0.05 ? (l.x - arc.x) / d : 0;
+        const awayZ = d > 0.05 ? (l.z - arc.z) / d : 0;
+        if (isDirectStick) {
+          // Direct Arc Star stick deals 1 HP damage + 5.5s EMP paralysis!
+          const res = this._onLegendDamaged(l, 1, awayX * 0.7, awayZ * 0.7, 'ARC STAR');
+          if (!res.killed) {
+            l.applyStun(5.5, 'emp');
+          }
+        } else {
+          l.applyStun(4.5, 'emp', awayX * 0.75, awayZ * 0.75, this.map);
+        }
+      }
+    }
+
+    // Short out nearby Wattson fences & disarm nearby Nox traps
+    for (const f of this.map.fences) {
+      if (f.active && Math.hypot(f.x - arc.x, f.z - arc.z) < 5.5) {
+        f.active = false;
+        f.disabledTimer = 22.0;
+      }
+    }
+    for (const trap of this.map.gasTraps) {
+      if (!trap.disarmed && !trap.triggered && Math.hypot(trap.x - arc.x, trap.z - arc.z) < 4.2) {
+        trap.disarmed = true;
+        this.stats.trapsDisarmed++;
+      }
+    }
+    if (this.scareDirector.apparition) {
+      const app = this.scareDirector.apparition;
+      if (Math.hypot(app.x - arc.x, app.z - arc.z) < 6.0) {
+        this.scareDirector.apparition = null;
+      }
+    }
+
+    if (stunnedCount > 0 && !arc.stuckLegend) {
+      this._showToast(`ARC STAR EMP STUNNED ${stunnedCount} HUNTER${stunnedCount > 1 ? 'S' : ''} (4.5s)!`);
+    }
+  }
+
+  _triggerFlashStrobe() {
+    const p = this.player;
+    if (p.silenceTimer > 0) {
+      this._showToast('SILENCED — UV STROBE DISABLED!');
+      return;
+    }
+    if (p.strobeCooldown > 0) {
+      this._showToast(`UV STROBE RECHARGING (${p.strobeCooldown.toFixed(1)}s)`);
+      return;
+    }
+    if (p.battery < 22) {
+      this._showToast('NEED 22% BATTERY FOR FLASHLIGHT UV STROBE');
+      return;
+    }
+
+    p.battery = Math.max(0, p.battery - 22);
+    p.strobeCooldown = 4.5;
+    p.strobeFlash = 0.6;
+    p.shake = Math.max(p.shake, 0.25);
+    this.audio.playFlashStrobe();
+
+    const fx = Math.sin(p.yaw);
+    const fz = -Math.cos(p.yaw);
+
+    const blindedNames = [];
+    for (const l of this.legends) {
+      if (!l.alive) continue;
+      const dx = l.x - p.x;
+      const dz = l.z - p.z;
+      const dist = Math.hypot(dx, dz);
+      if (dist > 9.5) continue;
+      const dot = (dx * fx + dz * fz) / Math.max(0.01, dist);
+      if (dot > 0.5 && this.map.hasLineOfSight(p.x, p.z, l.x, l.z)) {
+        const pushX = (dx / Math.max(0.1, dist)) * 0.9;
+        const pushZ = (dz / Math.max(0.1, dist)) * 0.9;
+        l.applyStun(3.5, 'blind', pushX, pushZ, this.map);
+        blindedNames.push(LEGEND_QUOTES[l.type].name);
+      }
+    }
+
+    // Banish hallway apparition in beam
+    const app = this.scareDirector.apparition;
+    if (app) {
+      const dx = app.x - p.x;
+      const dz = app.z - p.z;
+      const dist = Math.hypot(dx, dz);
+      const dot = (dx * fx + dz * fz) / Math.max(0.01, dist);
+      if (dist < 12 && dot > 0.45) {
+        this.scareDirector.apparition = null;
+      }
+    }
+
+    if (blindedNames.length > 0) {
+      this.player.hitmarkerTimer = 0.28;
+      this.player.hitmarkerKill = false;
+      this._showToast(`UV STROBE BLINDED ${blindedNames.join(' & ')} (3.5s)!`);
+    } else {
+      this._showToast('UV STROBE DISCHARGED (-22% BATTERY)');
+    }
+  }
+
+  _meleeShove() {
+    const p = this.player;
+    if (p.shoveCooldown > 0) return;
+    if (p.stamina < 20) {
+      this._showToast('NOT ENOUGH STAMINA TO SHOVE');
+      return;
+    }
+
+    p.stamina = Math.max(0, p.stamina - 20);
+    p.shoveCooldown = 3.0;
+    p.shake = Math.max(p.shake, 0.26);
+
+    const fx = Math.sin(p.yaw);
+    const fz = -Math.cos(p.yaw);
+    let hitAny = false;
+    let pushedName = '';
+
+    for (const l of this.legends) {
+      if (!l.alive) continue;
+      const dx = l.x - p.x;
+      const dz = l.z - p.z;
+      const dist = Math.hypot(dx, dz);
+      if (dist > 2.75) continue;
+      const dot = (dx * fx + dz * fz) / Math.max(0.01, dist);
+      if (dot > 0.2 || dist < 1.65) {
+        const pushX = (dx / Math.max(0.1, dist)) * 1.75;
+        const pushZ = (dz / Math.max(0.1, dist)) * 1.75;
+        l.applyStun(2.1, 'generic', pushX, pushZ, this.map);
+        hitAny = true;
+        pushedName = LEGEND_QUOTES[l.type].name;
+      }
+    }
+
+    this.audio.playMeleeShove(hitAny);
+    if (hitAny) {
+      this.player.hitmarkerTimer = 0.24;
+      this.player.hitmarkerKill = false;
+      this._showToast(`SHOVED ${pushedName} BACK! RUN OR FIRE!`);
     }
   }
 
@@ -478,14 +903,32 @@ class ExperimentNoxGame {
     this.stats.binsOpened++;
     this.audio.playBinOpen();
 
-    if (bin.contents === 'battery') {
-      this.player.battery = Math.min(100, this.player.battery + 45);
+    if (bin.contents === 'wingman') {
+      if (!this.player.hasWingman) {
+        this.player.hasWingman = true;
+        this.player.wingmanAmmo = 5;
+        this.audio.playPickup(true);
+        this._showToast('ACQUIRED WINGMAN (5 BULLETS) — [CLICK / SPACE] TO FIRE! 2 SHOTS KILL A HUNTER');
+      } else {
+        this.player.wingmanAmmo += 5;
+        this.audio.playPickup(true);
+        this._showToast('FOUND WINGMAN HEAVY AMMO (+5 BULLETS)');
+      }
+    } else if (bin.contents === 'arc_star') {
+      this.player.arcStars += 2;
+      this.player.battery = Math.min(100, this.player.battery + 25);
       this.audio.playPickup(false);
-      this._showToast('FOUND FLASHLIGHT CELL (+45% BATTERY)');
+      this._showToast('FOUND ARC STARS (+2) & FLASHLIGHT CELL (+25%)');
+    } else if (bin.contents === 'battery') {
+      this.player.battery = Math.min(100, this.player.battery + 55);
+      this.player.decoys++;
+      this.audio.playPickup(false);
+      this._showToast('FOUND FLASHLIGHT CELL (+55%) & SOUND DECOY (+1)');
     } else if (bin.contents === 'syringe') {
       this.player.syringes++;
+      this.player.battery = Math.min(100, this.player.battery + 30);
       this.audio.playPickup(false);
-      this._showToast('FOUND MED SYRINGE (+1)');
+      this._showToast('FOUND MED SYRINGE (+1) & BATTERY (+30%)');
     } else if (bin.contents === 'decoy') {
       this.player.decoys++;
       this.audio.playPickup(false);
@@ -494,7 +937,7 @@ class ExperimentNoxGame {
       // Supply Bin Revenant Ambush Jump Scare!
       this.player.shake = 0.55;
       this.player.flashFlickerTimer = 0.9;
-      this.player.battery = Math.min(100, this.player.battery + 20);
+      this.player.battery = Math.min(100, this.player.battery + 30);
       this._triggerMiniScare('revenant', 0.72);
       this._showRadio('revenant', 'REVENANT // AMBUSH', LEGEND_QUOTES.revenant.radio[1], 3.5);
       this._alertNearestLegend(bin.x, bin.z, 7.0);
@@ -502,10 +945,11 @@ class ExperimentNoxGame {
       // Rigged Caustic Nox Bin!
       this.player.noxExposure = Math.min(1, this.player.noxExposure + 0.85);
       this.player.health = Math.max(10, this.player.health - 12);
+      this.player.arcStars++;
       this.player.shake = 0.5;
       this.audio.playGasHiss(0, 0);
       this._triggerMiniScare('caustic', 0.68);
-      this._showToast('RIGGED NOX BIN! COUGHING...');
+      this._showToast('RIGGED NOX BIN! SALVAGED +1 ARC STAR');
       this._alertNearestLegend(bin.x, bin.z, 8.0);
     }
   }
@@ -526,6 +970,7 @@ class ExperimentNoxGame {
     let best = null;
     let bestD = Infinity;
     for (const l of this.legends) {
+      if (!l.alive) continue;
       const d = Math.hypot(l.x - x, l.z - z);
       if (d < bestD) {
         bestD = d;
@@ -587,8 +1032,8 @@ class ExperimentNoxGame {
     return `
       <div class="stat-item"><div class="stat-label">TIME IN LABS</div><div class="stat-val">${mins}:${secs}</div></div>
       <div class="stat-item"><div class="stat-label">KEYCARDS</div><div class="stat-val">${this.player.keycards} / 4</div></div>
+      <div class="stat-item"><div class="stat-label">HUNTERS ELIMINATED</div><div class="stat-val">${this.stats.legendsEliminated} / 3</div></div>
       <div class="stat-item"><div class="stat-label">SCARES SURVIVED</div><div class="stat-val">${this.stats.scaresSurvived}</div></div>
-      <div class="stat-item"><div class="stat-label">BINS LOOTED</div><div class="stat-val">${this.stats.binsOpened}</div></div>
     `;
   }
 
@@ -774,6 +1219,87 @@ class ExperimentNoxGame {
       if (this.activeDecoy.timer <= 0) this.activeDecoy = null;
     }
 
+    // 7b. Combat cooldowns, Arc Star projectiles, Wingman tracers & EMP blasts
+    if (this.player.wingmanCooldown > 0) this.player.wingmanCooldown = Math.max(0, this.player.wingmanCooldown - dt);
+    if (this.player.wingmanRecoil > 0) this.player.wingmanRecoil = Math.max(0, this.player.wingmanRecoil - dt * 5.2);
+    if (this.player.muzzleFlash > 0) this.player.muzzleFlash = Math.max(0, this.player.muzzleFlash - dt);
+    if (this.player.arcCooldown > 0) this.player.arcCooldown = Math.max(0, this.player.arcCooldown - dt);
+    if (this.player.strobeCooldown > 0) this.player.strobeCooldown = Math.max(0, this.player.strobeCooldown - dt);
+    if (this.player.strobeFlash > 0) this.player.strobeFlash = Math.max(0, this.player.strobeFlash - dt * 1.9);
+    if (this.player.shoveCooldown > 0) this.player.shoveCooldown = Math.max(0, this.player.shoveCooldown - dt);
+    if (this.player.hitmarkerTimer > 0) this.player.hitmarkerTimer = Math.max(0, this.player.hitmarkerTimer - dt);
+
+    for (let i = this.arcProjectiles.length - 1; i >= 0; i--) {
+      const arc = this.arcProjectiles[i];
+      if (!arc.stuck) {
+        arc.spin += dt * 18;
+        arc.flightTime += dt;
+        arc.vy -= 5.2 * dt;
+        const nx = arc.x + arc.vx * dt;
+        const ny = arc.y + arc.vy * dt;
+        const nz = arc.z + arc.vz * dt;
+
+        // Check direct stick on alive Legends
+        let hitLegend = null;
+        for (const l of this.legends) {
+          if (!l.alive) continue;
+          if (Math.hypot(nx - l.x, nz - l.z) < 0.72 && ny >= 0.05 && ny <= 2.35) {
+            hitLegend = l;
+            break;
+          }
+        }
+
+        if (hitLegend) {
+          arc.stuck = true;
+          arc.stuckLegend = hitLegend;
+          arc.x = hitLegend.x;
+          arc.y = Math.max(0.6, Math.min(1.9, ny));
+          arc.z = hitLegend.z;
+          arc.fuse = 0.75;
+          hitLegend.applyStun(0.85, 'emp');
+          this.audio.playArcStarStick();
+          this._showToast(`ARC STAR STUCK TO ${LEGEND_QUOTES[hitLegend.type].name}!`);
+        } else if (
+          ny <= 0.08 ||
+          ny >= WALL_HEIGHT - 0.1 ||
+          this.map.isSolidAt(nx, nz, 0.14) ||
+          arc.flightTime > 2.2
+        ) {
+          arc.stuck = true;
+          arc.y = Math.max(0.08, Math.min(WALL_HEIGHT - 0.1, arc.y));
+          arc.fuse = 0.75;
+          this.audio.playArcStarStick();
+        } else {
+          arc.x = nx;
+          arc.y = ny;
+          arc.z = nz;
+        }
+      } else {
+        if (arc.stuckLegend) {
+          arc.x = arc.stuckLegend.x;
+          arc.z = arc.stuckLegend.z;
+        }
+        arc.fuse -= dt;
+        if (arc.fuse <= 0) {
+          this._detonateArcStar(arc);
+          this.arcProjectiles.splice(i, 1);
+        }
+      }
+    }
+
+    for (let i = this.tracers.length - 1; i >= 0; i--) {
+      this.tracers[i].life -= dt;
+      if (this.tracers[i].life <= 0) this.tracers.splice(i, 1);
+    }
+
+    for (let i = this.empBlasts.length - 1; i >= 0; i--) {
+      const b = this.empBlasts[i];
+      b.life -= dt;
+      const frac = 1 - Math.max(0, b.life / b.maxLife);
+      b.radius = 0.4 + frac * b.maxRadius;
+      if (b.life <= 0) this.empBlasts.splice(i, 1);
+    }
+
     // 8. Bloodhound Sonar Wave expansion
     if (this.sonar.active) {
       this.sonar.radius += dt * 19.0;
@@ -809,8 +1335,10 @@ class ExperimentNoxGame {
 
     for (const legend of this.legends) {
       legend.update(dt, aiCtx);
-      const d = Math.hypot(legend.x - this.player.x, legend.z - this.player.z);
-      if (d < nearestLegendDist) nearestLegendDist = d;
+      if (legend.alive) {
+        const d = Math.hypot(legend.x - this.player.x, legend.z - this.player.z);
+        if (d < nearestLegendDist) nearestLegendDist = d;
+      }
     }
 
     this.scareDirector.update(dt, {
@@ -837,12 +1365,15 @@ class ExperimentNoxGame {
       }
     }
 
-    // Periodic creepy Caustic intercom taunts
-    this.causticTauntTimer -= dt;
-    if (this.causticTauntTimer <= 0 && this.radioTimer <= 0) {
-      this.causticTauntTimer = 34 + Math.random() * 20;
-      const q = LEGEND_QUOTES.caustic.radio[Math.floor(Math.random() * LEGEND_QUOTES.caustic.radio.length)];
-      this._showRadio('caustic', 'CAUSTIC // INTERCOM', q, 4.2);
+    // Periodic creepy Caustic intercom taunts (stops once Caustic is eliminated!)
+    const causticAlive = this.legends.some((l) => l.type === 'caustic' && l.alive);
+    if (causticAlive) {
+      this.causticTauntTimer -= dt;
+      if (this.causticTauntTimer <= 0 && this.radioTimer <= 0) {
+        this.causticTauntTimer = 34 + Math.random() * 20;
+        const q = LEGEND_QUOTES.caustic.radio[Math.floor(Math.random() * LEGEND_QUOTES.caustic.radio.length)];
+        this._showRadio('caustic', 'CAUSTIC // INTERCOM', q, 4.2);
+      }
     }
 
     // Fade timers & post-FX overlays
@@ -854,6 +1385,14 @@ class ExperimentNoxGame {
     this.ui.fxDamage.style.opacity = this.player.damageFlash.toFixed(2);
     this.ui.fxShock.style.opacity = this.player.shockFlash.toFixed(2);
     this.ui.fxSilence.style.opacity = this.player.silenceTimer > 0 ? (0.45 + Math.random() * 0.4).toFixed(2) : '0';
+    if (this.ui.fxStrobe) {
+      this.ui.fxStrobe.style.opacity = Math.min(0.9, this.player.strobeFlash * 1.35).toFixed(2);
+    }
+    if (this.ui.hitmarker) {
+      const showHM = this.player.hitmarkerTimer > 0;
+      this.ui.hitmarker.classList.toggle('active', showHM);
+      this.ui.hitmarker.classList.toggle('kill', showHM && this.player.hitmarkerKill);
+    }
 
     if (this.radioTimer > 0) {
       this.radioTimer -= dt;
@@ -913,6 +1452,28 @@ class ExperimentNoxGame {
 
     this.ui.countSyringe.textContent = p.syringes;
     this.ui.countDecoy.textContent = p.decoys;
+    if (this.ui.countArc) this.ui.countArc.textContent = p.arcStars;
+    if (this.ui.countAmmo) {
+      this.ui.countAmmo.textContent = p.hasWingman ? `${p.wingmanAmmo}` : '--';
+    }
+    if (this.ui.slotWingman) {
+      this.ui.slotWingman.classList.toggle('equipped', p.hasWingman && p.wingmanAmmo > 0);
+      this.ui.slotWingman.classList.toggle('empty', !p.hasWingman || p.wingmanAmmo <= 0);
+    }
+    if (this.ui.slotStrobe) {
+      this.ui.slotStrobe.classList.toggle('cooling', p.strobeCooldown > 0 || p.battery < 22);
+    }
+    if (this.ui.slotShove) {
+      this.ui.slotShove.classList.toggle('cooling', p.shoveCooldown > 0 || p.stamina < 20);
+    }
+    if (this.ui.crosshair) {
+      this.ui.crosshair.classList.toggle('armed', p.hasWingman && p.wingmanAmmo > 0);
+    }
+    if (this.ui.huntersCount) {
+      const alive = this.legends.filter((l) => l.alive).length;
+      this.ui.huntersCount.textContent = `${alive} / 3`;
+      this.ui.huntersCount.className = alive === 0 ? 'status-on' : 'status-off';
+    }
   }
 
   _renderRadar() {
@@ -1075,10 +1636,13 @@ class ExperimentNoxGame {
       }
     }
 
-    // Stalkers emit subtle terrifying eye/accent glow
+    // Stalkers emit subtle terrifying eye/accent glow (only while alive!)
     for (const l of this.legends) {
+      if (!l.alive) continue;
       const col =
-        l.type === 'caustic'
+        l.empStunTimer > 0
+          ? [0.25, 0.85, 1.0]
+          : l.type === 'caustic'
           ? [0.45, 0.85, 0.1]
           : l.type === 'revenant'
           ? [0.95, 0.12, 0.08]
@@ -1086,7 +1650,43 @@ class ExperimentNoxGame {
       lights.push({
         pos: [l.x, 1.9, l.z],
         color: col,
-        radius: l.state === 'chase' ? 4.8 : 2.6,
+        radius: l.empStunTimer > 0 ? 5.2 : l.state === 'chase' ? 4.8 : 2.6,
+      });
+    }
+
+    // Wingman muzzle flash & UV Strobe combat point lights
+    if (p.muzzleFlash > 0) {
+      const mf = p.muzzleFlash / 0.14;
+      lights.push({
+        pos: [camPos[0] + lookX * 0.7, camPos[1] + lookY * 0.7, camPos[2] + lookZ * 0.7],
+        color: [1.6 * mf, 1.05 * mf, 0.35 * mf],
+        radius: 11.0,
+      });
+    }
+    if (p.strobeFlash > 0) {
+      const sf = Math.min(1, p.strobeFlash * 2.0);
+      lights.push({
+        pos: [camPos[0] + lookX * 1.4, camPos[1] + lookY * 1.0, camPos[2] + lookZ * 1.4],
+        color: [1.6 * sf, 1.75 * sf, 2.0 * sf],
+        radius: 14.0,
+      });
+    }
+
+    // Arc Star projectile & EMP detonation cyan lights
+    for (const arc of this.arcProjectiles) {
+      const pulse = arc.stuck ? (Math.sin(this.time * 38) > 0 ? 1.5 : 0.5) : 1.0;
+      lights.push({
+        pos: [arc.x, arc.y, arc.z],
+        color: [0.2 * pulse, 0.85 * pulse, 1.4 * pulse],
+        radius: arc.stuck ? 5.5 : 4.0,
+      });
+    }
+    for (const blast of this.empBlasts) {
+      const a = Math.max(0, blast.life / blast.maxLife);
+      lights.push({
+        pos: [blast.x, blast.y, blast.z],
+        color: [0.35 * a, 1.3 * a, 2.0 * a],
+        radius: 10.5,
       });
     }
 
@@ -1239,6 +1839,10 @@ class ExperimentNoxGame {
     for (const l of this.legends) {
       this.engine.drawLegendModel(this.textures, l.type, l.x, 0, l.z, l.yaw, l.walkPhase, {
         hunting: l.huntingBoost > 0,
+        deathProgress: l.deathProgress,
+        hitFlash: l.hitFlash,
+        empStun: l.empStunTimer,
+        blind: l.blindTimer,
       });
     }
 
@@ -1248,6 +1852,76 @@ class ExperimentNoxGame {
       const flickerAlpha = Math.sin(this.time * 45) > -0.3 ? 0.88 : 0.25;
       this.engine.drawLegendModel(this.textures, app.type, app.x, 0, app.z, app.yaw, this.time * 4, {
         alpha: flickerAlpha,
+      });
+    }
+
+    // 12. Wingman Bullet Tracers & Impact Sparks
+    for (const tr of this.tracers) {
+      const a = Math.max(0, tr.life / tr.maxLife);
+      const dx = tr.x2 - tr.x1;
+      const dy = tr.y2 - tr.y1;
+      const dz = tr.z2 - tr.z1;
+      const len = Math.hypot(dx, dy, dz);
+      if (len > 0.05) {
+        const yaw = Math.atan2(dx, dz);
+        const pitch = -Math.asin(Math.max(-1, Math.min(1, dy / len)));
+        const midM = mat4TRS(
+          (tr.x1 + tr.x2) * 0.5,
+          (tr.y1 + tr.y2) * 0.5,
+          (tr.z1 + tr.z2) * 0.5,
+          pitch,
+          yaw,
+          0,
+          0.028,
+          0.028,
+          len
+        );
+        this.engine.drawMesh(this.engine.meshes.box, this.textures.white, midM, {
+          tint: tr.color,
+          emissive: [tr.color[0] * 1.8, tr.color[1] * 1.5, tr.color[2] * 1.2],
+          alpha: a * 0.9,
+          noDepthWrite: true,
+        });
+      }
+      const sparkM = mat4TRS(tr.x2, tr.y2, tr.z2, this.time * 9, this.time * 11, 0, 0.22 * a, 0.22 * a, 0.22 * a);
+      this.engine.drawMesh(this.engine.meshes.box, this.textures.white, sparkM, {
+        tint: tr.color,
+        emissive: [tr.color[0] * 2.0, tr.color[1] * 1.6, tr.color[2] * 1.2],
+        alpha: a,
+        noDepthWrite: true,
+      });
+    }
+
+    // 13. Arc Star Shurikens & EMP Blast Waves
+    for (const arc of this.arcProjectiles) {
+      const starA = mat4TRS(arc.x, arc.y, arc.z, 0, arc.spin, 0, 0.34, 0.05, 0.08);
+      const starB = mat4TRS(arc.x, arc.y, arc.z, 0, arc.spin + Math.PI * 0.5, 0, 0.34, 0.05, 0.08);
+      const opts = { tint: [0.55, 0.95, 1.0], emissive: [0.35, 1.2, 2.0] };
+      this.engine.drawMesh(this.engine.meshes.box, this.textures.white, starA, opts);
+      this.engine.drawMesh(this.engine.meshes.box, this.textures.white, starB, opts);
+    }
+
+    for (const blast of this.empBlasts) {
+      const a = Math.max(0, blast.life / blast.maxLife);
+      const bm = mat4TRS(blast.x, blast.y, blast.z, 0, this.time * 6, 0, blast.radius * 2, blast.radius * 1.2, blast.radius * 2);
+      this.engine.drawMesh(this.engine.meshes.cylinder, this.textures.white, bm, {
+        tint: [0.4, 0.92, 1.0],
+        emissive: [0.3, 1.1, 1.9],
+        alpha: a * 0.35,
+        noDepthWrite: true,
+      });
+    }
+
+    // 14. First-Person 3D Wingman Viewmodel (when acquired)
+    if (p.hasWingman && this.state !== 'title') {
+      const swayX = p.moving ? Math.cos(p.bobPhase * 0.5) * 0.014 : Math.sin(this.time * 1.4) * 0.004;
+      const swayY = p.moving ? Math.abs(Math.sin(p.bobPhase * 0.5)) * -0.014 : Math.cos(this.time * 1.8) * 0.004;
+      this.engine.drawWingmanViewmodel(this.textures, camPos, p.yaw, p.pitch, {
+        recoil: p.wingmanRecoil,
+        muzzleFlash: p.muzzleFlash / 0.14,
+        swayX,
+        swayY,
+        ammo: p.wingmanAmmo,
       });
     }
   }
