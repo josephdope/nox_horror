@@ -201,6 +201,19 @@ export class HorrorAudio {
       g.connect(out);
       osc.start(now);
       osc.stop(now + 0.08);
+    } else if (type === 'wattson') {
+      // Crackling electric boot zap
+      const osc = this.ctx.createOscillator();
+      const g = this.ctx.createGain();
+      osc.type = 'sawtooth';
+      osc.frequency.setValueAtTime(1150 + Math.random() * 350, now);
+      osc.frequency.exponentialRampToValueAtTime(320, now + 0.055);
+      g.gain.setValueAtTime(vol * 0.52, now);
+      g.gain.exponentialRampToValueAtTime(0.001, now + 0.065);
+      osc.connect(g);
+      g.connect(out);
+      osc.start(now);
+      osc.stop(now + 0.07);
     } else {
       // Bloodhound tactical stomp
       const src = this.ctx.createBufferSource();

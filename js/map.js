@@ -1,37 +1,201 @@
-// Humbert Labs — Containment Sector 04 Map, Collisions, Props & Raycasting
+// Humbert Labs — Multi-Level Facility Maps, Collisions, Props & Raycasting
 
 export const CELL_SIZE = 3.2;
 export const WALL_HEIGHT = 3.6;
 
-// 23 x 23 facility layout
-const RAW_MAP = [
-  '#######################',
-  '#K..S..#...P...#..S..K#',
-  '#..C...#..C.C..#...C..#',
-  '#..G...F.......F...G..#',
-  '#..#...####.####...#..#',
-  '#..B.......R.......B..#',
-  '#.####.####.####.####.#',
-  '#..S...#.......#...S..#',
-  '#..C...#..C.C..#...C..#',
-  '#...G..F...R...F..G...#',
-  '#..#...#..C.C..#...#..#',
-  '#..B...#.......#...B..#',
-  '#.####.###...###.####.#',
-  '#..G.......R.......G..#',
-  '#..#...###...###...#..#',
-  '#..#...#.......#...#..#',
-  '#..C...F...S...F...C..#',
-  '#K.S...#..C.C..#...S.K#',
-  '#..#...#.......#...#..#',
-  '#..B...###...###...B..#',
-  '#......#...@...#......#',
-  '#..S...#...R...#...S..#',
-  '###########E###########',
+export const LEVELS = [
+  {
+    id: 0,
+    number: 1,
+    code: 'SECTOR 04',
+    name: 'HUMBERT LABS',
+    shortName: 'CONTAINMENT WING',
+    subtitle: '4 KEYCARDS • 3 HUNTERS • NOX LAB',
+    fogColor: [0.015, 0.022, 0.018],
+    ambientColor: [0.032, 0.042, 0.036],
+    fogDensity: 0.072,
+    speedMult: 1.0,
+    wingmanBins: 3,
+    arcStarBins: 2,
+    introLegend: 'caustic',
+    introSpeaker: 'CAUSTIC // INTERCOM',
+    introLine: '"Marvelous... another willing test subject enters Containment Sector 04."',
+    hunters: [
+      { type: 'caustic', col: 5, row: 5 },
+      { type: 'revenant', col: 17, row: 5 },
+      { type: 'bloodhound', col: 11, row: 9 },
+    ],
+    extraWaypoints: [
+      [2, 5], [20, 5], [11, 5], [5, 9], [17, 9],
+      [2, 13], [20, 13], [5, 16], [17, 16], [11, 15],
+      [2, 20], [20, 20],
+    ],
+    getSectorName(col, row) {
+      if (row >= 19 && col >= 7 && col <= 15) return 'CONTAINMENT ENTRY // AIRLOCK';
+      if (row <= 5 && col >= 7 && col <= 15) return 'AUXILIARY GENERATOR CORE';
+      if (row <= 10 && col < 7) return 'NOX TESTING WING';
+      if (row <= 10 && col > 15) return 'SIMULACRUM COLD STORAGE';
+      if (row > 10 && col < 7) return 'SPECIMEN ARMORY';
+      if (row > 10 && col > 15) return 'CRYO & SURGE CONDUIT';
+      if (row >= 7 && row <= 12) return 'CENTRAL OBSERVATION HUB';
+      return 'MAIN CONTAINMENT CORRIDOR';
+    },
+    rawMap: [
+      '#######################',
+      '#K..S..#...P...#..S..K#',
+      '#..C...#..C.C..#...C..#',
+      '#..G...F.......F...G..#',
+      '#..#...####.####...#..#',
+      '#..B.......R.......B..#',
+      '#.####.####.####.####.#',
+      '#..S...#.......#...S..#',
+      '#..C...#..C.C..#...C..#',
+      '#...G..F...R...F..G...#',
+      '#..#...#..C.C..#...#..#',
+      '#..B...#.......#...B..#',
+      '#.####.###...###.####.#',
+      '#..G.......R.......G..#',
+      '#..#...###...###...#..#',
+      '#..#...#.......#...#..#',
+      '#..C...F...S...F...C..#',
+      '#K.S...#..C.C..#...S.K#',
+      '#..#...#.......#...#..#',
+      '#..B...###...###...B..#',
+      '#......#...@...#......#',
+      '#..S...#...R...#...S..#',
+      '###########E###########',
+    ],
+  },
+  {
+    id: 1,
+    number: 2,
+    code: 'SECTOR 09',
+    name: 'SURGE CONDUIT',
+    shortName: 'HIGH-VOLTAGE LAB',
+    subtitle: '4 KEYCARDS • 4 HUNTERS • WATTSON ROAMS',
+    fogColor: [0.01, 0.018, 0.03],
+    ambientColor: [0.026, 0.04, 0.056],
+    fogDensity: 0.074,
+    speedMult: 1.06,
+    wingmanBins: 4,
+    arcStarBins: 2,
+    introLegend: 'wattson',
+    introSpeaker: 'WATTSON // SURGE INTERCOM',
+    introLine: '"*Bzzt*—Perimeter breach in Sector 09... Stay out of the current, or join the circuit..."',
+    hunters: [
+      { type: 'wattson', col: 11, row: 7 },
+      { type: 'caustic', col: 3, row: 5 },
+      { type: 'revenant', col: 19, row: 5 },
+      { type: 'bloodhound', col: 11, row: 15 },
+    ],
+    extraWaypoints: [
+      [3, 2], [19, 2], [11, 3], [3, 9], [19, 9],
+      [7, 11], [15, 11], [3, 15], [19, 15], [11, 16],
+      [3, 20], [19, 20],
+    ],
+    getSectorName(col, row) {
+      if (row >= 19 && col >= 7 && col <= 15) return 'SECTOR 09 // AIRLOCK BAY';
+      if (row >= 8 && row <= 14 && col >= 7 && col <= 15) return 'CENTRAL TESLA CORE';
+      if (row <= 6 && col < 8) return 'NW CAPACITOR BANK';
+      if (row <= 6 && col > 14) return 'NE TURBINE RELAY';
+      if (row <= 6) return 'NORTH VOLTAGE SPINE';
+      if (row > 14 && col < 8) return 'SW CONDUIT SUB-LEVEL';
+      if (row > 14 && col > 14) return 'SE ARC STORAGE BAY';
+      return 'PERIMETER CONDUIT RING';
+    },
+    rawMap: [
+      '#######################',
+      '#K..S..#...R...#..S..K#',
+      '#..C...F.......F...C..#',
+      '#..#...#..C.C..#...#..#',
+      '#..#...###...###...#..#',
+      '#..G.......S.......G..#',
+      '#.####.###...###.####.#',
+      '#..S...#...R...#...S..#',
+      '#..#...#.#####.#...#..#',
+      '#..C...F.#.P.#.F...C..#',
+      '#..#...#.......#...#..#',
+      '#..G...#..C.C..#...G..#',
+      '#..#...F.......F...#..#',
+      '#..C...###...###...C..#',
+      '#.####.....R.....####.#',
+      '#..S...#.......#...S..#',
+      '#..#...F..C.C..F...#..#',
+      '#K.G...#.......#...G.K#',
+      '#..#...###...###...#..#',
+      '#..B...#.......#...B..#',
+      '#..S...#...@...#...S..#',
+      '#......#...R...#......#',
+      '###########E###########',
+    ],
+  },
+  {
+    id: 2,
+    number: 3,
+    code: 'SECTOR 13',
+    name: 'SIMULACRUM FOUNDRY',
+    shortName: 'SLAUGHTERHOUSE',
+    subtitle: '5 KEYCARDS • 4 ELITE HUNTERS • FINAL ESCAPE',
+    fogColor: [0.028, 0.01, 0.01],
+    ambientColor: [0.048, 0.024, 0.022],
+    fogDensity: 0.08,
+    speedMult: 1.12,
+    wingmanBins: 4,
+    arcStarBins: 3,
+    introLegend: 'revenant',
+    introSpeaker: 'REVENANT // FOUNDRY PA',
+    introLine: '"Welcome to the Foundry, skinbag. Five keycards. Four hunters. Nobody leaves Sector 13 alive."',
+    hunters: [
+      { type: 'revenant', col: 11, row: 7 },
+      { type: 'bloodhound', col: 4, row: 7 },
+      { type: 'caustic', col: 18, row: 7 },
+      { type: 'wattson', col: 11, row: 14 },
+    ],
+    extraWaypoints: [
+      [2, 3], [20, 3], [11, 3], [4, 7], [18, 7],
+      [7, 11], [15, 11], [2, 14], [20, 14], [11, 15],
+      [3, 19], [19, 19],
+    ],
+    getSectorName(col, row) {
+      if (row >= 19 && col >= 7 && col <= 15) return 'SURFACE EXTRACTION LIFT';
+      if (row <= 4 && col >= 7 && col <= 15) return 'FURNACE CONTROL CORE';
+      if (row >= 7 && row <= 14 && col >= 6 && col <= 16) return 'CENTRAL SLAUGHTER FLOOR';
+      if (row <= 10 && col < 6) return 'WEST CHASSIS CRYPTS';
+      if (row <= 10 && col > 16) return 'EAST SKULL FOUNDRY';
+      if (row > 10 && col < 7) return 'BLOOD SPECIMEN VAULT';
+      if (row > 10 && col > 15) return 'SIMULACRUM RECALL BAY';
+      return 'FOUNDRY CATACOMBS';
+    },
+    rawMap: [
+      '#######################',
+      '#K.S...#...P...#...S.K#',
+      '#..B...#..C.C..#...B..#',
+      '#..G...F.......F...G..#',
+      '#..#...###...###...#..#',
+      '#......#...R...#......#',
+      '#.####.##.....##.####.#',
+      '#..S...............S..#',
+      '#..#..B..C...C..B..#..#',
+      '#..G..#.........#..G..#',
+      '#..#..F....K....F..#..#',
+      '#..S..#...C.C...#..S..#',
+      '#..#..B....R....B..#..#',
+      '#..C...............C..#',
+      '#.####.###...###.####.#',
+      '#..G...#...S...#...G..#',
+      '#..#...F.......F...#..#',
+      '#K.S...#..C.C..#...S.K#',
+      '#..B...###...###...B..#',
+      '#......#.......#......#',
+      '#..S...#...@...#...S..#',
+      '#......#...R...#......#',
+      '###########E###########',
+    ],
+  },
 ];
 
-export const MAP_ROWS = RAW_MAP.length;
-export const MAP_COLS = RAW_MAP[0].length;
+export const MAP_ROWS = LEVELS[0].rawMap.length;
+export const MAP_COLS = LEVELS[0].rawMap[0].length;
 
 export function cellToWorld(col, row) {
   return {
@@ -47,21 +211,17 @@ export function worldToCell(x, z) {
   };
 }
 
-export function getSectorName(x, z) {
+export function getSectorName(x, z, levelIndex = 0) {
+  const level = LEVELS[levelIndex] || LEVELS[0];
   const { col, row } = worldToCell(x, z);
-  if (row >= 19 && col >= 7 && col <= 15) return 'CONTAINMENT ENTRY // AIRLOCK';
-  if (row <= 5 && col >= 7 && col <= 15) return 'AUXILIARY GENERATOR CORE';
-  if (row <= 10 && col < 7) return 'NOX TESTING WING';
-  if (row <= 10 && col > 15) return 'SIMULACRUM COLD STORAGE';
-  if (row > 10 && col < 7) return 'SPECIMEN ARMORY';
-  if (row > 10 && col > 15) return 'CRYO & SURGE CONDUIT';
-  if (row >= 7 && row <= 12) return 'CENTRAL OBSERVATION HUB';
-  return 'MAIN CONTAINMENT CORRIDOR';
+  return level.getSectorName(col, row);
 }
 
 export class FacilityMap {
-  constructor() {
-    this.grid = RAW_MAP.map((r) => r.split(''));
+  constructor(levelIndex = 0) {
+    this.levelIndex = Math.max(0, Math.min(LEVELS.length - 1, levelIndex));
+    this.level = LEVELS[this.levelIndex];
+    this.grid = this.level.rawMap.map((r) => r.split(''));
     this.solid = [];
     this.playerSpawn = { x: 0, z: 0 };
     this.exitDoor = null;
@@ -78,10 +238,9 @@ export class FacilityMap {
   }
 
   _parse() {
-    const keyNames = ['ALPHA', 'BETA', 'GAMMA', 'OMEGA'];
+    const keyNames = ['ALPHA', 'BETA', 'GAMMA', 'OMEGA', 'APEX'];
     let keyIdx = 0;
 
-    // Decide which supply bins contain traps/scares vs loot
     const binCoords = [];
 
     for (let r = 0; r < MAP_ROWS; r++) {
@@ -158,36 +317,32 @@ export class FacilityMap {
     }
 
     // Add extra corridor waypoints for smooth Legend patrolling
-    const extraWaypoints = [
-      [2, 5], [20, 5], [11, 5], [5, 9], [17, 9],
-      [2, 13], [20, 13], [5, 16], [17, 16], [11, 15],
-      [2, 20], [20, 20]
-    ];
-    for (const [c, r] of extraWaypoints) {
-      this.patrolPoints.push(cellToWorld(c, r));
+    for (const [c, r] of this.level.extraWaypoints) {
+      if (!this.isWallCell(c, r)) {
+        this.patrolPoints.push(cellToWorld(c, r));
+      }
     }
 
     // Populate Supply Bins with Wingman revolvers (5 bullets each), Arc Stars, supplies & jump-scare traps!
-    // Guarantee at least 1 Wingman spawns in the southern/central wing (row >= 16) for early combat access.
+    // Guarantee at least 1 Wingman spawns in the southern/central wing (row >= 15) for early combat access.
     const southIndices = [];
     binCoords.forEach((b, i) => {
-      if (b.row >= 16) southIndices.push(i);
+      if (b.row >= 15) southIndices.push(i);
     });
     const guaranteedWingmanIdx =
       southIndices.length > 0
         ? southIndices[Math.floor(Math.random() * southIndices.length)]
         : 0;
 
-    const remainingLoot = [
-      'wingman',
-      'wingman',
-      'arc_star',
-      'arc_star',
-      'battery',
-      'syringe',
-      'scare_revenant',
-      'scare_caustic',
-    ];
+    const remainingLoot = [];
+    const extraWingmans = Math.max(0, (this.level.wingmanBins || 3) - 1);
+    for (let i = 0; i < extraWingmans; i++) remainingLoot.push('wingman');
+    for (let i = 0; i < (this.level.arcStarBins || 2); i++) remainingLoot.push('arc_star');
+    remainingLoot.push('battery', 'syringe', 'scare_revenant', 'scare_caustic');
+    while (remainingLoot.length < Math.max(1, binCoords.length - 1)) {
+      remainingLoot.push(remainingLoot.length % 2 === 0 ? 'battery' : 'syringe');
+    }
+
     // Shuffle remainingLoot
     for (let i = remainingLoot.length - 1; i > 0; i--) {
       const j = Math.floor(Math.random() * (i + 1));
@@ -226,7 +381,6 @@ export class FacilityMap {
   }
 
   isSolidAt(x, z, radius = 0.42, ignoreCrates = false) {
-    // Check 4 corners of circle bounding box against wall cells
     const minC = Math.floor((x - radius) / CELL_SIZE);
     const maxC = Math.floor((x + radius) / CELL_SIZE);
     const minR = Math.floor((z - radius) / CELL_SIZE);
@@ -249,15 +403,63 @@ export class FacilityMap {
     return false;
   }
 
-  // Smooth wall-sliding movement
-  moveWithCollision(x, z, dx, dz, radius = 0.42, ignoreCrates = false) {
-    let nx = x + dx;
-    let nz = z + dz;
-    if (!this.isSolidAt(nx, z, radius, ignoreCrates)) {
-      x = nx;
+  // Find the nearest guaranteed walkable position if an entity ever overlaps a wall
+  findNearestOpenPos(x, z, radius = 0.42, ignoreCrates = true) {
+    if (!this.isSolidAt(x, z, radius, ignoreCrates)) {
+      return { x, z };
     }
-    if (!this.isSolidAt(x, nz, radius, ignoreCrates)) {
-      z = nz;
+    const { col, row } = worldToCell(x, z);
+    let best = null;
+    let bestDistSq = Infinity;
+    for (let ring = 0; ring <= 4; ring++) {
+      for (let dr = -ring; dr <= ring; dr++) {
+        for (let dc = -ring; dc <= ring; dc++) {
+          const c = col + dc;
+          const r = row + dr;
+          if (this.isWallCell(c, r)) continue;
+          const p = cellToWorld(c, r);
+          if (this.isSolidAt(p.x, p.z, radius, ignoreCrates)) continue;
+          const d2 = (p.x - x) ** 2 + (p.z - z) ** 2;
+          if (d2 < bestDistSq) {
+            bestDistSq = d2;
+            best = p;
+          }
+        }
+      }
+      if (best) return best;
+    }
+    return { x: this.playerSpawn.x, z: this.playerSpawn.z };
+  }
+
+  // Smooth wall-sliding movement with sub-stepping for large knockbacks & overlap escape
+  moveWithCollision(x, z, dx, dz, radius = 0.42, ignoreCrates = false) {
+    if (this.isSolidAt(x, z, radius, ignoreCrates)) {
+      const safe = this.findNearestOpenPos(x, z, radius, ignoreCrates);
+      const sx = safe.x - x;
+      const sz = safe.z - z;
+      const sLen = Math.hypot(sx, sz);
+      if (sLen > 0.001) {
+        const push = Math.min(sLen, Math.max(0.18, Math.hypot(dx, dz)));
+        x += (sx / sLen) * push;
+        z += (sz / sLen) * push;
+      }
+      return { x, z };
+    }
+
+    const total = Math.hypot(dx, dz);
+    const steps = Math.max(1, Math.ceil(total / 0.22));
+    const stepX = dx / steps;
+    const stepZ = dz / steps;
+
+    for (let i = 0; i < steps; i++) {
+      const nx = x + stepX;
+      if (!this.isSolidAt(nx, z, radius, ignoreCrates)) {
+        x = nx;
+      }
+      const nz = z + stepZ;
+      if (!this.isSolidAt(x, nz, radius, ignoreCrates)) {
+        z = nz;
+      }
     }
     return { x, z };
   }

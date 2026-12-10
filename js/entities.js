@@ -102,7 +102,7 @@ export const LEGEND_QUOTES = {
 };
 
 export class LegendStalker {
-  constructor(type, spawnX, spawnZ, difficulty = 'standard') {
+  constructor(type, spawnX, spawnZ, difficulty = 'standard', levelSpeedMult = 1.0) {
     this.type = type;
     this.x = spawnX;
     this.z = spawnZ;
@@ -112,7 +112,7 @@ export class LegendStalker {
     this.pathTimer = 0;
     this.nextStep = { x: spawnX, z: spawnZ };
 
-    const mult = difficulty === 'nightmare' ? 1.18 : 1.0;
+    const mult = (difficulty === 'nightmare' ? 1.18 : 1.0) * levelSpeedMult;
     if (type === 'caustic') {
       this.patrolSpeed = 2.4 * mult;
       this.chaseSpeed = 3.7 * mult;
@@ -125,6 +125,12 @@ export class LegendStalker {
       this.sightRange = 15.0 * mult;
       this.stepInterval = 0.34;
       this.attackDamage = 42;
+    } else if (type === 'wattson') {
+      this.patrolSpeed = 2.85 * mult;
+      this.chaseSpeed = 4.35 * mult;
+      this.sightRange = 14.0 * mult;
+      this.stepInterval = 0.42;
+      this.attackDamage = 38;
     } else {
       // bloodhound
       this.patrolSpeed = 2.75 * mult;
@@ -137,11 +143,16 @@ export class LegendStalker {
     this.state = 'patrol'; // patrol | investigate | chase | dead
     this.targetX = spawnX;
     this.targetZ = spawnZ;
+    this.needsInitialPatrol = true;
     this.alertTimer = 0;
     this.attackCooldown = 0;
     this.abilityCooldown = type === 'bloodhound' ? 16 : 12;
     this.huntingBoost = 0;
     this.stunTimer = 0;
+    this.stuckTimer = 0;
+    this.stuckCount = 0;
+    this.lastCheckX = spawnX;
+    this.lastCheckZ = spawnZ;
 
     // Combat health & status (dies in 2 Wingman shots)
     this.maxHp = 2;
@@ -202,7 +213,7 @@ export class LegendStalker {
   }
 
   update(dt, ctx) {
-    const { map, player, audio, onRadarPing, onAttack, onSonar, onSilence, difficulty } = ctx;
+    const { map, player, audio, onRadarPing, onAttack, onSonar, onSilence, onSurge, difficulty } = ctx;
 
     if (this.hitFlash > 0) this.hitFlash = Math.max(0, this.hitFlash - dt);
 
@@ -294,6 +305,23 @@ export class LegendStalker {
       onSilence(this);
     }
 
+    if (
+      this.type === 'wattson' &&
+      this.abilityCooldown <= 0 &&
+      canSee &&
+      distToPlayer < 8.2 &&
+      distToPlayer > 2.2
+    ) {
+      this.abilityCooldown = difficulty === 'nightmare' ? 14 : 20;
+      if (onSurge) onSurge(this);
+    }
+
+    // Ensure immediate free-roaming patrol on first update
+    if (this.needsInitialPatrol) {
+      this.needsInitialPatrol = false;
+      this._pickPatrolTarget(map);
+    }
+
     // Reached patrol/investigate destination?
     const distTarget = Math.hypot(this.targetX - this.x, this.targetZ - this.z);
     if (distTarget < 1.1) {
@@ -303,16 +331,34 @@ export class LegendStalker {
       }
     }
 
-    // Recompute BFS waypoint every 0.35s
+    // Recompute BFS waypoint every 0.3s
     this.pathTimer -= dt;
     if (this.pathTimer <= 0) {
-      this.pathTimer = 0.35;
+      this.pathTimer = 0.3;
       this.nextStep = computeNextWaypoint(map, this.x, this.z, this.targetX, this.targetZ);
     }
 
-    // Move toward nextStep
-    const mx = this.nextStep.x - this.x;
-    const mz = this.nextStep.z - this.z;
+    // Corner-safe steering: if heading directly to nextStep clips a wall corner,
+    // steer cleanly through the current open cell center first.
+    let steerX = this.nextStep.x;
+    let steerZ = this.nextStep.z;
+    const curCell = worldToCell(this.x, this.z);
+    const curCenter = cellToWorld(curCell.col, curCell.row);
+    const toNextX = steerX - this.x;
+    const toNextZ = steerZ - this.z;
+    const toNextLen = Math.hypot(toNextX, toNextZ);
+    if (toNextLen > 0.35) {
+      const probeX = this.x + (toNextX / toNextLen) * Math.min(0.95, toNextLen * 0.5);
+      const probeZ = this.z + (toNextZ / toNextLen) * Math.min(0.95, toNextLen * 0.5);
+      if (map.isSolidAt(probeX, probeZ, 0.38, true)) {
+        steerX = curCenter.x;
+        steerZ = curCenter.z;
+      }
+    }
+
+    // Move toward steer target
+    const mx = steerX - this.x;
+    const mz = steerZ - this.z;
     const mLen = Math.hypot(mx, mz);
     let speed = this.state === 'chase' ? this.chaseSpeed : this.patrolSpeed;
     if (this.huntingBoost > 0 && this.state === 'chase') speed *= 1.12;
@@ -343,6 +389,29 @@ export class LegendStalker {
       }
     }
 
+    // Anti-stuck safeguard: detect if a hunter fails to make progress and recenter/reroute
+    this.stuckTimer += dt;
+    if (this.stuckTimer >= 0.9) {
+      const progressed = Math.hypot(this.x - this.lastCheckX, this.z - this.lastCheckZ);
+      this.lastCheckX = this.x;
+      this.lastCheckZ = this.z;
+      this.stuckTimer = 0;
+      if (progressed < 0.22) {
+        this.stuckCount++;
+        const safe = map.findNearestOpenPos(this.x, this.z, 0.38, true);
+        this.x += (safe.x - this.x) * 0.65;
+        this.z += (safe.z - this.z) * 0.65;
+        this.pathTimer = 0;
+        if (this.stuckCount >= 2 && this.state !== 'chase') {
+          this.state = 'patrol';
+          this._pickPatrolTarget(map);
+          this.stuckCount = 0;
+        }
+      } else {
+        this.stuckCount = 0;
+      }
+    }
+
     // Melee strike / catch player!
     if (distToPlayer < 1.38 && this.attackCooldown <= 0) {
       this.attackCooldown = 3.2;
@@ -353,9 +422,14 @@ export class LegendStalker {
 
   _pickPatrolTarget(map) {
     const pts = map.patrolPoints;
-    const p = pts[Math.floor(Math.random() * pts.length)];
-    this.targetX = p.x;
-    this.targetZ = p.z;
+    // Prefer a patrol point at least 8m away so hunters genuinely roam across sectors
+    const farPts = pts.filter((p) => Math.hypot(p.x - this.x, p.z - this.z) > 8.0);
+    const pool = farPts.length > 0 ? farPts : pts;
+    const p = pool[Math.floor(Math.random() * pool.length)];
+    const safe = map.findNearestOpenPos(p.x, p.z, 0.38, true);
+    this.targetX = safe.x;
+    this.targetZ = safe.z;
+    this.pathTimer = 0;
   }
 
   _calcStereoPan(player) {

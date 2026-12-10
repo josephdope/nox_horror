@@ -49,6 +49,7 @@ uniform float uFlashOuterCos;
 uniform float uFlashRange;
 
 uniform vec3 uFogColor;
+uniform vec3 uAmbientColor;
 uniform float uFogDensity;
 uniform float uNoxLevel;
 uniform float uTime;
@@ -72,8 +73,8 @@ void main() {
   vec3 N = normalize(vNormal);
   vec3 V = normalize(uCamPos - vWorldPos);
 
-  // Very dim creepy ambient light (keeps pitch-black tension)
-  vec3 ambient = albedo * vec3(0.032, 0.042, 0.036);
+  // Very dim creepy ambient light tinted to the current sector's atmosphere
+  vec3 ambient = albedo * uAmbientColor;
   vec3 lighting = ambient;
 
   // --- 1. FLASHLIGHT SPOTLIGHT ---
@@ -388,7 +389,7 @@ export class HorrorEngine {
       'uTex', 'uTint', 'uEmissive', 'uAlpha', 'uSpecPower',
       'uCamPos', 'uFlashPos', 'uFlashDir', 'uFlashIntensity',
       'uFlashInnerCos', 'uFlashOuterCos', 'uFlashRange',
-      'uFogColor', 'uFogDensity', 'uNoxLevel', 'uTime',
+      'uFogColor', 'uAmbientColor', 'uFogDensity', 'uNoxLevel', 'uTime',
       'uScanOrigin', 'uScanRadius', 'uScanAlpha',
       'uNumLights', 'uLightPos', 'uLightColor', 'uLightRadius'
     ];
@@ -455,9 +456,10 @@ export class HorrorEngine {
   beginFrame(state) {
     const gl = this.gl;
     this.resize();
-    const bgR = 0.012 + state.noxLevel * 0.06;
-    const bgG = 0.018 + state.noxLevel * 0.12;
-    const bgB = 0.015 + state.noxLevel * 0.02;
+    const fogCol = state.fogColor || [0.015, 0.022, 0.018];
+    const bgR = fogCol[0] * 0.8 + state.noxLevel * 0.06;
+    const bgG = fogCol[1] * 0.8 + state.noxLevel * 0.12;
+    const bgB = fogCol[2] * 0.8 + state.noxLevel * 0.02;
     gl.clearColor(bgR, bgG, bgB, 1.0);
     gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
 
@@ -476,7 +478,8 @@ export class HorrorEngine {
     gl.uniform1f(this.u.uFlashOuterCos, Math.cos(state.flashOuterAngle || 0.48));
     gl.uniform1f(this.u.uFlashRange, state.flashRange || 20.0);
 
-    gl.uniform3fv(this.u.uFogColor, [0.015, 0.022, 0.018]);
+    gl.uniform3fv(this.u.uFogColor, state.fogColor || [0.015, 0.022, 0.018]);
+    gl.uniform3fv(this.u.uAmbientColor, state.ambientColor || [0.032, 0.042, 0.036]);
     gl.uniform1f(this.u.uFogDensity, state.fogDensity || 0.075);
     gl.uniform1f(this.u.uNoxLevel, state.noxLevel || 0.0);
     gl.uniform1f(this.u.uTime, state.time || 0);

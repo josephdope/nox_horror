@@ -10,6 +10,14 @@ An Apex Legends-inspired first-person WebGL2 flashlight horror game set inside C
 - Restore **Auxiliary Power** in the generator core
 - Breach the **Exit Airlock** and escape — or eliminate the Legends hunting you
 
+## Levels (3-Sector Campaign)
+
+1. **Level 1 — Sector 04: Humbert Labs** — 4 Keycards, 3 Hunters (Caustic, Revenant, Bloodhound), toxic Nox-lit containment corridors.
+2. **Level 2 — Sector 09: Surge Conduit** — 4 Keycards, 4 Hunters (**Corrupted Wattson** joins as a roaming hunter with battery-draining Arc Surges), cryo-blue high-voltage turbine ring & central Tesla Core.
+3. **Level 3 — Sector 13: Simulacrum Foundry** — 5 Keycards, 4 Elite Hunters at escalated speed, crimson-lit slaughterhouse arena & catacombs.
+
+Completing a level carries your Wingman & remaining ammo into the next sector, or jump into any level directly from the title screen.
+
 ## Hunters & Hazards
 
 - **Caustic** — Heavy stalker, Nox gas traps (crouch + `E` to disarm or shoot to destroy)

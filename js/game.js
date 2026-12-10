@@ -7,6 +7,7 @@ import {
   MAP_COLS,
   MAP_ROWS,
   WALL_HEIGHT,
+  LEVELS,
   FacilityMap,
   cellToWorld,
   getSectorName,
@@ -35,7 +36,9 @@ class ExperimentNoxGame {
       death: document.getElementById('screen-death'),
       win: document.getElementById('screen-win'),
       sector: document.getElementById('sector-name'),
+      levelBadge: document.getElementById('level-badge'),
       keycards: document.getElementById('keycard-count'),
+      keycardTotal: document.getElementById('keycard-total'),
       power: document.getElementById('power-status'),
       exit: document.getElementById('exit-status'),
       bpm: document.getElementById('bpm-value'),
@@ -71,11 +74,17 @@ class ExperimentNoxGame {
       deathKiller: document.getElementById('death-killer'),
       deathQuote: document.getElementById('death-quote'),
       deathStats: document.getElementById('death-stats'),
+      winStamp: document.getElementById('win-stamp'),
+      winTitle: document.getElementById('win-title'),
+      winQuote: document.getElementById('win-quote'),
       winStats: document.getElementById('win-stats'),
+      btnNextLevel: document.getElementById('btn-next-level'),
     };
 
     this.state = 'title'; // title | playing | paused | dead | win
     this.difficulty = 'standard';
+    this.levelIndex = 0;
+    this.level = LEVELS[0];
     this.keys = {};
     this.pointerLocked = false;
     this.mouseDragging = false;
@@ -86,21 +95,26 @@ class ExperimentNoxGame {
     this.lastFrame = performance.now();
 
     // Initialize a preview map so background renders cleanly even on title screen
-    this._setupNewRun('standard', true);
+    this._setupNewRun('standard', true, 0);
     this._bindEvents();
     this._loop(performance.now());
   }
 
-  _setupNewRun(difficulty = this.difficulty, previewOnly = false) {
+  _setupNewRun(difficulty = this.difficulty, previewOnly = false, levelIndex = this.levelIndex, carryGear = null) {
     this.difficulty = difficulty;
-    this.map = new FacilityMap();
+    this.levelIndex = Math.max(0, Math.min(LEVELS.length - 1, levelIndex));
+    this.level = LEVELS[this.levelIndex];
+    this.map = new FacilityMap(this.levelIndex);
     this.map.buildGeometry(this.engine);
+
+    const baseSyringes = difficulty === 'nightmare' ? 1 : 2;
+    const baseArcStars = difficulty === 'nightmare' ? 1 : 2;
 
     this.player = {
       x: this.map.playerSpawn.x,
       z: this.map.playerSpawn.z,
       y: 1.68,
-      yaw: 0, // facing North into Humbert Labs
+      yaw: 0, // facing North into the sector
       pitch: 0,
       health: 100,
       stamina: 100,
@@ -109,11 +123,11 @@ class ExperimentNoxGame {
       crouching: false,
       sprinting: false,
       moving: false,
-      syringes: difficulty === 'nightmare' ? 1 : 2,
-      decoys: 2,
-      arcStars: difficulty === 'nightmare' ? 1 : 2,
-      hasWingman: false,
-      wingmanAmmo: 0,
+      syringes: carryGear ? Math.max(baseSyringes, carryGear.syringes + 1) : baseSyringes,
+      decoys: carryGear ? Math.max(2, carryGear.decoys) : 2,
+      arcStars: carryGear ? Math.max(baseArcStars, carryGear.arcStars + 1) : baseArcStars,
+      hasWingman: carryGear ? carryGear.hasWingman : false,
+      wingmanAmmo: carryGear ? carryGear.wingmanAmmo : 0,
       wingmanCooldown: 0,
       wingmanRecoil: 0,
       muzzleFlash: 0,
@@ -135,16 +149,12 @@ class ExperimentNoxGame {
       fenceShockCooldown: 0,
     };
 
-    // Spawn the 3 main patrolling Legend stalkers across distinct wings
-    const causticPos = cellToWorld(3, 5);     // NW Nox Wing
-    const revenantPos = cellToWorld(19, 5);   // NE Simulacrum Storage
-    const bloodhoundPos = cellToWorld(11, 8); // Central Hub
-
-    this.legends = [
-      new LegendStalker('caustic', causticPos.x, causticPos.z, difficulty),
-      new LegendStalker('revenant', revenantPos.x, revenantPos.z, difficulty),
-      new LegendStalker('bloodhound', bloodhoundPos.x, bloodhoundPos.z, difficulty),
-    ];
+    // Spawn all level hunters in guaranteed open corridors across the facility
+    this.legends = this.level.hunters.map((h) => {
+      const w = cellToWorld(h.col, h.row);
+      const safe = this.map.findNearestOpenPos(w.x, w.z, 0.42, true);
+      return new LegendStalker(h.type, safe.x, safe.z, difficulty, this.level.speedMult);
+    });
 
     this.scareDirector = new ScareDirector(difficulty);
     this.radarPings = [];
@@ -168,12 +178,25 @@ class ExperimentNoxGame {
     };
 
     if (!previewOnly) {
-      this._showRadio('caustic', 'CAUSTIC // INTERCOM', LEGEND_QUOTES.caustic.radio[0], 5.5);
+      this._showRadio(this.level.introLegend, this.level.introSpeaker, this.level.introLine, 5.5);
     }
     this._updateHUD();
   }
 
   _bindEvents() {
+    // Level selection (updates live 3D background preview too!)
+    document.querySelectorAll('.level-btn').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        document.querySelectorAll('.level-btn').forEach((b) => b.classList.remove('active'));
+        btn.classList.add('active');
+        const idx = parseInt(btn.dataset.level, 10) || 0;
+        this.levelIndex = idx;
+        if (this.state === 'title') {
+          this._setupNewRun(this.difficulty, true, idx);
+        }
+      });
+    });
+
     // Difficulty selection
     document.querySelectorAll('.diff-btn').forEach((btn) => {
       btn.addEventListener('click', () => {
@@ -197,6 +220,9 @@ class ExperimentNoxGame {
     document.getElementById('btn-restart-pause').addEventListener('click', () => this.startGame());
     document.getElementById('btn-retry').addEventListener('click', () => this.startGame());
     document.getElementById('btn-play-again').addEventListener('click', () => this.startGame());
+    if (this.ui.btnNextLevel) {
+      this.ui.btnNextLevel.addEventListener('click', () => this.nextLevel());
+    }
     document.getElementById('btn-menu-death').addEventListener('click', () => this.showTitle());
     document.getElementById('btn-menu-win').addEventListener('click', () => this.showTitle());
 
@@ -293,9 +319,9 @@ class ExperimentNoxGame {
     this.player.pitch = Math.max(-1.05, Math.min(1.05, this.player.pitch - dy * sens));
   }
 
-  startGame() {
+  startGame(levelIndex = this.levelIndex, carryGear = null) {
     this.audio.init();
-    this._setupNewRun(this.difficulty, false);
+    this._setupNewRun(this.difficulty, false, levelIndex, carryGear);
     this.state = 'playing';
     this.ui.title.classList.add('hidden');
     this.ui.pause.classList.add('hidden');
@@ -307,6 +333,25 @@ class ExperimentNoxGame {
         this.canvas.requestPointerLock();
       } catch (_) {}
     }
+  }
+
+  nextLevel() {
+    if (this.levelIndex >= LEVELS.length - 1) {
+      this.startGame(0, null);
+      return;
+    }
+    const carryGear = {
+      hasWingman: this.player.hasWingman,
+      wingmanAmmo: this.player.wingmanAmmo,
+      syringes: this.player.syringes,
+      arcStars: this.player.arcStars,
+      decoys: this.player.decoys,
+    };
+    const nextIdx = this.levelIndex + 1;
+    document.querySelectorAll('.level-btn').forEach((b) => {
+      b.classList.toggle('active', parseInt(b.dataset.level, 10) === nextIdx);
+    });
+    this.startGame(nextIdx, carryGear);
   }
 
   pauseGame() {
@@ -805,18 +850,19 @@ class ExperimentNoxGame {
     };
 
     // 1. Keycards
+    const totalCards = this.map.keycards.length;
     for (const k of this.map.keycards) {
       if (!k.collected) {
         consider(k.x, k.z, 2.5, `TAKE KEYCARD [${k.code}]`, () => {
           k.collected = true;
           this.player.keycards++;
           this.audio.playPickup(true);
-          this._showToast(`KEYCARD ${k.code} ACQUIRED (${this.player.keycards}/4)`);
+          this._showToast(`KEYCARD ${k.code} ACQUIRED (${this.player.keycards}/${totalCards})`);
           // Collecting a keycard heightens tension & alerts nearest hunter!
           this._alertNearestLegend(px, pz, 9.0);
           if (this.player.keycards === 2) {
             this._showRadio('revenant', 'REVENANT // INTERCOM', LEGEND_QUOTES.revenant.radio[0], 4.5);
-          } else if (this.player.keycards === 4) {
+          } else if (this.player.keycards === totalCards) {
             this._showRadio('caustic', 'CAUSTIC // INTERCOM', LEGEND_QUOTES.caustic.radio[3], 5.0);
           }
         });
@@ -876,16 +922,16 @@ class ExperimentNoxGame {
 
     // 6. Exit Airlock
     const ex = this.map.exitDoor;
-    const ready = this.player.keycards >= 4 && this.map.powerPanel.activated;
+    const ready = this.player.keycards >= totalCards && this.map.powerPanel.activated;
     const exitLabel = ready
-      ? 'BREACH EXIT AIRLOCK & ESCAPE'
-      : `AIRLOCK LOCKED (${this.player.keycards}/4 KEYCARDS${this.map.powerPanel.activated ? '' : ' + AUX POWER'})`;
+      ? (this.levelIndex < LEVELS.length - 1 ? `BREACH AIRLOCK → LVL ${this.level.number + 1}` : 'BREACH SURFACE AIRLOCK & ESCAPE')
+      : `AIRLOCK LOCKED (${this.player.keycards}/${totalCards} KEYCARDS${this.map.powerPanel.activated ? '' : ' + AUX POWER'})`;
     consider(ex.x, ex.z, 3.0, exitLabel, () => {
       if (ready) {
         this._winGame();
       } else {
         this.audio.playFlashlightClick(false);
-        this._showToast('NEED ALL 4 KEYCARDS & AUXILIARY POWER');
+        this._showToast(`NEED ALL ${totalCards} KEYCARDS & AUXILIARY POWER`);
       }
     });
 
@@ -1022,6 +1068,30 @@ class ExperimentNoxGame {
     if (document.pointerLockElement) document.exitPointerLock();
     this.audio.playPickup(true);
     this.ui.hud.classList.add('hidden');
+
+    const hasNext = this.levelIndex < LEVELS.length - 1;
+    if (hasNext) {
+      const nextLvl = LEVELS[this.levelIndex + 1];
+      if (this.ui.winStamp) this.ui.winStamp.textContent = `${this.level.code} CLEARED`;
+      if (this.ui.winTitle) this.ui.winTitle.textContent = `AIRLOCK BREACHED — LVL ${this.level.number} SURVIVED`;
+      if (this.ui.winQuote) {
+        this.ui.winQuote.textContent = `"Airlock seals disengaged. Descending into ${nextLvl.code}: ${nextLvl.name} — your Wingman & gear carry over."`;
+      }
+      if (this.ui.btnNextLevel) {
+        this.ui.btnNextLevel.textContent = `NEXT: LVL ${nextLvl.number} — ${nextLvl.name}`;
+        this.ui.btnNextLevel.classList.remove('hidden');
+      }
+    } else {
+      if (this.ui.winStamp) this.ui.winStamp.textContent = 'ALL 3 SECTORS ESCAPED';
+      if (this.ui.winTitle) this.ui.winTitle.textContent = 'SURFACE REACHED — CAMPAIGN COMPLETE';
+      if (this.ui.winQuote) {
+        this.ui.winQuote.textContent = '"Remarkable... the variable survived Humbert Labs, the Surge Conduit, and the Foundry."';
+      }
+      if (this.ui.btnNextLevel) {
+        this.ui.btnNextLevel.classList.add('hidden');
+      }
+    }
+
     this.ui.winStats.innerHTML = this._renderStatsHTML();
     this.ui.win.classList.remove('hidden');
   }
@@ -1029,11 +1099,13 @@ class ExperimentNoxGame {
   _renderStatsHTML() {
     const mins = Math.floor(this.stats.elapsed / 60);
     const secs = Math.floor(this.stats.elapsed % 60).toString().padStart(2, '0');
+    const totalCards = this.map.keycards.length;
+    const totalHunters = this.legends.length;
     return `
-      <div class="stat-item"><div class="stat-label">TIME IN LABS</div><div class="stat-val">${mins}:${secs}</div></div>
-      <div class="stat-item"><div class="stat-label">KEYCARDS</div><div class="stat-val">${this.player.keycards} / 4</div></div>
-      <div class="stat-item"><div class="stat-label">HUNTERS ELIMINATED</div><div class="stat-val">${this.stats.legendsEliminated} / 3</div></div>
-      <div class="stat-item"><div class="stat-label">SCARES SURVIVED</div><div class="stat-val">${this.stats.scaresSurvived}</div></div>
+      <div class="stat-item"><div class="stat-label">SECTOR</div><div class="stat-val">LVL ${this.level.number}: ${this.level.code}</div></div>
+      <div class="stat-item"><div class="stat-label">TIME IN SECTOR</div><div class="stat-val">${mins}:${secs}</div></div>
+      <div class="stat-item"><div class="stat-label">KEYCARDS</div><div class="stat-val">${this.player.keycards} / ${totalCards}</div></div>
+      <div class="stat-item"><div class="stat-label">HUNTERS ELIMINATED</div><div class="stat-val">${this.stats.legendsEliminated} / ${totalHunters}</div></div>
     `;
   }
 
@@ -1316,7 +1388,14 @@ class ExperimentNoxGame {
       activeDecoy: this.activeDecoy,
       difficulty: this.difficulty,
       onRadarPing: (x, z, type) => {
-        const col = type === 'caustic' ? '#9dff2a' : type === 'revenant' ? '#ff2a2a' : '#ff6a1f';
+        const col =
+          type === 'caustic'
+            ? '#9dff2a'
+            : type === 'revenant'
+            ? '#ff2a2a'
+            : type === 'wattson'
+            ? '#39d8ff'
+            : '#ff6a1f';
         this.radarPings.push({ x, z, color: col, life: 1.15 });
       },
       onAttack: (legend) => this._handleLegendAttack(legend),
@@ -1330,6 +1409,14 @@ class ExperimentNoxGame {
         this.player.shake = 0.4;
         this.audio.playSilenceHit();
         this._showToast('REVENANT SILENCE — FLASHLIGHT & HUD DISRUPTED!');
+      },
+      onSurge: () => {
+        this.player.battery = Math.max(0, this.player.battery - 10);
+        this.player.shockFlash = 0.85;
+        this.player.flashFlickerTimer = 1.1;
+        this.player.shake = Math.max(this.player.shake, 0.35);
+        this.audio.playElectricZap(0);
+        this._showToast('WATTSON ARC SURGE — BATTERY DRAINED (-10%)!');
       },
     };
 
@@ -1424,8 +1511,15 @@ class ExperimentNoxGame {
 
   _updateHUD() {
     const p = this.player;
-    this.ui.sector.textContent = getSectorName(p.x, p.z);
+    const totalCards = this.map.keycards.length;
+    const totalHunters = this.legends.length;
+
+    if (this.ui.levelBadge) {
+      this.ui.levelBadge.textContent = `LVL ${this.level.number}/${LEVELS.length} // ${this.level.name}`;
+    }
+    this.ui.sector.textContent = getSectorName(p.x, p.z, this.levelIndex);
     this.ui.keycards.textContent = p.keycards;
+    if (this.ui.keycardTotal) this.ui.keycardTotal.textContent = totalCards;
 
     if (this.map.powerPanel.activated) {
       this.ui.power.textContent = 'ONLINE';
@@ -1435,7 +1529,7 @@ class ExperimentNoxGame {
       this.ui.power.className = 'status-off';
     }
 
-    if (p.keycards >= 4 && this.map.powerPanel.activated) {
+    if (p.keycards >= totalCards && this.map.powerPanel.activated) {
       this.ui.exit.textContent = 'READY TO BREACH';
       this.ui.exit.className = 'status-on';
     } else {
@@ -1471,7 +1565,7 @@ class ExperimentNoxGame {
     }
     if (this.ui.huntersCount) {
       const alive = this.legends.filter((l) => l.alive).length;
-      this.ui.huntersCount.textContent = `${alive} / 3`;
+      this.ui.huntersCount.textContent = `${alive} / ${totalHunters}`;
       this.ui.huntersCount.className = alive === 0 ? 'status-on' : 'status-off';
     }
   }
@@ -1588,7 +1682,7 @@ class ExperimentNoxGame {
     }
 
     // Exit Airlock beacon
-    const exitReady = p.keycards >= 4 && this.map.powerPanel.activated;
+    const exitReady = p.keycards >= this.map.keycards.length && this.map.powerPanel.activated;
     lights.push({
       pos: [this.map.exitDoor.x, 2.5, this.map.exitDoor.z - 0.5],
       color: exitReady ? [0.4, 1.0, 0.18] : [0.95, 0.18, 0.12],
@@ -1644,6 +1738,8 @@ class ExperimentNoxGame {
           ? [0.25, 0.85, 1.0]
           : l.type === 'caustic'
           ? [0.45, 0.85, 0.1]
+          : l.type === 'wattson'
+          ? [0.22, 0.88, 1.0]
           : l.type === 'revenant'
           ? [0.95, 0.12, 0.08]
           : [1.0, 0.2, 0.08];
@@ -1709,7 +1805,9 @@ class ExperimentNoxGame {
       flashInnerAngle: 0.22,
       flashOuterAngle: this.difficulty === 'nightmare' ? 0.44 : 0.52,
       flashRange: this.difficulty === 'nightmare' ? 18.5 : 22.0,
-      fogDensity: this.difficulty === 'nightmare' ? 0.09 : 0.072,
+      fogColor: this.level.fogColor,
+      ambientColor: this.level.ambientColor,
+      fogDensity: this.level.fogDensity * (this.difficulty === 'nightmare' ? 1.2 : 1.0),
       noxLevel: p.noxExposure,
       time: this.time,
       scanOrigin: this.sonar.origin,

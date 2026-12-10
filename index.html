@@ -32,13 +32,16 @@
   <div id="hud" class="hidden">
     <!-- Top Left: Sector & Objectives -->
     <div id="hud-top-left">
+      <div class="hud-badge level-pill">
+        <span id="level-badge">LVL 1/3 // HUMBERT LABS</span>
+      </div>
       <div class="hud-badge">
         <span class="pulse-dot"></span>
         <span id="sector-name">CONTAINMENT ENTRY</span>
       </div>
       <div id="objective-box">
         <div class="obj-title">CONTAINMENT PROTOCOL</div>
-        <div id="obj-keycards" class="obj-line">KEYCARDS: <span id="keycard-count">0</span> / 4</div>
+        <div id="obj-keycards" class="obj-line">KEYCARDS: <span id="keycard-count">0</span> / <span id="keycard-total">4</span></div>
         <div id="obj-power" class="obj-line">AUX POWER: <span id="power-status" class="status-off">OFFLINE</span></div>
         <div id="obj-exit" class="obj-line">AIRLOCK: <span id="exit-status" class="status-off">SEALED</span></div>
         <div id="obj-hunters" class="obj-line">HUNTERS: <span id="hunters-count" class="status-off">3 / 3</span></div>
@@ -172,6 +175,24 @@
         </div>
       </div>
 
+      <div class="level-select-row">
+        <button class="level-btn active lvl-1" data-level="0">
+          <span class="lvl-tag">LVL 1 // SECTOR 04</span>
+          <strong>HUMBERT LABS</strong>
+          <span>4 Keycards &bull; 3 Hunters</span>
+        </button>
+        <button class="level-btn lvl-2" data-level="1">
+          <span class="lvl-tag">LVL 2 // SECTOR 09</span>
+          <strong>SURGE CONDUIT</strong>
+          <span>4 Keycards &bull; 4 Hunters (Wattson)</span>
+        </button>
+        <button class="level-btn lvl-3" data-level="2">
+          <span class="lvl-tag">LVL 3 // SECTOR 13</span>
+          <strong>SIMULACRUM FOUNDRY</strong>
+          <span>5 Keycards &bull; 4 Elite Hunters</span>
+        </button>
+      </div>
+
       <div class="difficulty-row">
         <button class="diff-btn active" data-diff="standard">
           <strong>STANDARD EXPERIMENT</strong>
@@ -227,15 +248,16 @@
     </div>
   </div>
 
-  <!-- Victory Screen -->
+  <!-- Victory / Sector Cleared Screen -->
   <div id="screen-win" class="overlay-screen hidden">
     <div class="modal-card win-card">
-      <div class="classified-stamp success">CONTAINMENT ESCAPED</div>
-      <h2>AIRLOCK BREACHED — YOU SURVIVED</h2>
-      <p class="death-quote">"Remarkable... the variable refused to expire. Until the next experiment."</p>
+      <div id="win-stamp" class="classified-stamp success">SECTOR 04 CLEARED</div>
+      <h2 id="win-title">AIRLOCK BREACHED — YOU SURVIVED</h2>
+      <p id="win-quote" class="death-quote">"Remarkable... the variable refused to expire. Until the next experiment."</p>
       <div id="win-stats" class="stats-grid"></div>
       <div class="modal-actions">
-        <button id="btn-play-again" class="primary-btn">PLAY AGAIN</button>
+        <button id="btn-next-level" class="primary-btn">NEXT SECTOR</button>
+        <button id="btn-play-again" class="secondary-btn">REPLAY SECTOR</button>
         <button id="btn-menu-win" class="secondary-btn">MAIN MENU</button>
       </div>
     </div>

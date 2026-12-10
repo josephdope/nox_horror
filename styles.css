@@ -146,6 +146,14 @@ html, body {
   letter-spacing: 0.14em;
 }
 
+.hud-badge.level-pill {
+  padding: 4px 10px;
+  font-size: 10px;
+  color: var(--nox);
+  border-left-color: #ff6a2b;
+  letter-spacing: 0.18em;
+}
+
 .pulse-dot {
   width: 8px;
   height: 8px;
@@ -700,11 +708,71 @@ html, body {
 .warn-chip.wattson { border-left-color: var(--watt); }
 .warn-chip.wattson span { color: var(--watt); }
 
+.level-select-row {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
+  margin-bottom: 12px;
+}
+
+.level-btn {
+  background: rgba(255, 255, 255, 0.03);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  color: var(--text);
+  padding: 9px 10px;
+  cursor: pointer;
+  text-align: left;
+  transition: all 0.15s ease;
+}
+
+.level-btn .lvl-tag {
+  display: block;
+  font-size: 9px;
+  font-weight: 800;
+  letter-spacing: 0.14em;
+  color: var(--nox);
+  margin-bottom: 2px;
+}
+
+.level-btn.lvl-2 .lvl-tag { color: var(--watt); }
+.level-btn.lvl-3 .lvl-tag { color: var(--rev); }
+
+.level-btn strong {
+  display: block;
+  font-size: 12px;
+  letter-spacing: 0.08em;
+  margin-bottom: 2px;
+}
+
+.level-btn > span:last-child {
+  font-size: 10px;
+  color: var(--muted);
+}
+
+.level-btn:hover {
+  border-color: rgba(157, 255, 42, 0.45);
+}
+
+.level-btn.lvl-1.active {
+  border-color: var(--nox);
+  background: rgba(157, 255, 42, 0.1);
+}
+
+.level-btn.lvl-2.active {
+  border-color: var(--watt);
+  background: rgba(57, 216, 255, 0.12);
+}
+
+.level-btn.lvl-3.active {
+  border-color: var(--rev);
+  background: rgba(255, 42, 42, 0.12);
+}
+
 .difficulty-row {
   display: grid;
   grid-template-columns: 1fr 1fr;
   gap: 10px;
-  margin-bottom: 18px;
+  margin-bottom: 16px;
 }
 
 .diff-btn {
