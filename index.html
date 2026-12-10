@@ -1,0 +1,209 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>EXPERIMENT: NOX — Apex Legends First-Person Horror</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <!-- Main 3D WebGL2 Canvas -->
+  <canvas id="gl-canvas"></canvas>
+
+  <!-- Post-FX / Vignette / Gas / Damage / Glitch Overlays -->
+  <div id="fx-gas" class="fx-layer"></div>
+  <div id="fx-damage" class="fx-layer"></div>
+  <div id="fx-shock" class="fx-layer"></div>
+  <div id="fx-silence" class="fx-layer"></div>
+  <div id="fx-scanline" class="fx-layer"></div>
+  <div id="fx-vignette" class="fx-layer"></div>
+
+  <!-- Full-Screen Jump Scare Canvas -->
+  <canvas id="jumpscare-canvas"></canvas>
+
+  <!-- In-Game HUD -->
+  <div id="hud" class="hidden">
+    <!-- Top Left: Sector & Objectives -->
+    <div id="hud-top-left">
+      <div class="hud-badge">
+        <span class="pulse-dot"></span>
+        <span id="sector-name">CONTAINMENT ENTRY</span>
+      </div>
+      <div id="objective-box">
+        <div class="obj-title">CONTAINMENT PROTOCOL</div>
+        <div id="obj-keycards" class="obj-line">KEYCARDS: <span id="keycard-count">0</span> / 4</div>
+        <div id="obj-power" class="obj-line">AUX POWER: <span id="power-status" class="status-off">OFFLINE</span></div>
+        <div id="obj-exit" class="obj-line">AIRLOCK: <span id="exit-status" class="status-off">SEALED</span></div>
+      </div>
+    </div>
+
+    <!-- Top Right: Threat / Stealth Indicator & Controls Hint -->
+    <div id="hud-top-right">
+      <div id="threat-meter">
+        <div class="meter-label">HEART RATE</div>
+        <div id="bpm-value">72 BPM</div>
+      </div>
+      <div id="mini-controls">
+        <span>[WASD] Move</span>
+        <span>[SHIFT] Sprint</span>
+        <span>[C] Crouch</span>
+        <span>[F] Flashlight</span>
+        <span>[E] Interact</span>
+        <span>[Q] Syringe</span>
+        <span>[G] Decoy</span>
+        <span>[ESC] Pause</span>
+      </div>
+    </div>
+
+    <!-- Center: Crosshair, Interaction Prompt & Subtitle / Radio -->
+    <div id="crosshair">
+      <div class="ch-dot"></div>
+    </div>
+    <div id="interact-prompt" class="hidden">
+      <span class="key-cap">E</span>
+      <span id="interact-text">OPEN SUPPLY BIN</span>
+    </div>
+    <div id="radio-banner" class="hidden">
+      <div id="radio-speaker">CAUSTIC // INTERCOM</div>
+      <div id="radio-text">"Marvelous. Another willing test subject."</div>
+    </div>
+    <div id="toast-msg" class="hidden"></div>
+
+    <!-- Bottom Center: Audio Motion Radar -->
+    <div id="radar-wrap">
+      <canvas id="radar-canvas" width="150" height="150"></canvas>
+      <div class="radar-label">ACOUSTIC SENSOR</div>
+    </div>
+
+    <!-- Bottom Left: Vitals (Health, Stamina, Battery) -->
+    <div id="hud-bottom-left">
+      <div class="bar-row">
+        <span class="bar-label">VITALS</span>
+        <div class="bar-track"><div id="bar-health" class="bar-fill health"></div></div>
+        <span id="val-health" class="bar-num">100</span>
+      </div>
+      <div class="bar-row">
+        <span class="bar-label">STAMINA</span>
+        <div class="bar-track"><div id="bar-stamina" class="bar-fill stamina"></div></div>
+        <span id="val-stamina" class="bar-num">100</span>
+      </div>
+      <div class="bar-row">
+        <span class="bar-label">FLASHLIGHT</span>
+        <div class="bar-track"><div id="bar-battery" class="bar-fill battery"></div></div>
+        <span id="val-battery" class="bar-num">100%</span>
+      </div>
+    </div>
+
+    <!-- Bottom Right: Inventory -->
+    <div id="hud-bottom-right">
+      <div class="inv-slot" id="slot-syringe">
+        <span class="inv-key">Q</span>
+        <span class="inv-icon">+</span>
+        <span class="inv-name">SYRINGE</span>
+        <span class="inv-count" id="count-syringe">1</span>
+      </div>
+      <div class="inv-slot" id="slot-decoy">
+        <span class="inv-key">G</span>
+        <span class="inv-icon">◈</span>
+        <span class="inv-name">DECOY</span>
+        <span class="inv-count" id="count-decoy">2</span>
+      </div>
+      <div class="inv-slot" id="slot-stance">
+        <span class="inv-key">C</span>
+        <span class="inv-icon">▼</span>
+        <span class="inv-name" id="stance-text">STAND</span>
+      </div>
+    </div>
+  </div>
+
+  <!-- Title Screen -->
+  <div id="screen-title" class="overlay-screen">
+    <div class="title-bg-grid"></div>
+    <div class="title-card">
+      <div class="classified-stamp">HUMBERT LABS // SECTOR 04 // QUARANTINE BREACH</div>
+      <h1 class="game-title">EXPERIMENT: <span class="nox-green">NOX</span></h1>
+      <p class="game-subtitle">AN APEX LEGENDS FIRST-PERSON FLASHLIGHT HORROR</p>
+
+      <div class="briefing-box">
+        <p>You have been stripped of your weapons and sealed inside Caustic's darkened containment wing.</p>
+        <p>Find <strong>4 Security Keycards</strong>, restore <strong>Auxiliary Power</strong>, and unlock the <strong>Exit Airlock</strong> before the hunters claim you.</p>
+        <div class="legend-warnings">
+          <div class="warn-chip caustic"><span>CAUSTIC</span> Nox gas traps &amp; heavy ambush</div>
+          <div class="warn-chip revenant"><span>REVENANT</span> Fast stalker, Silence blackout &amp; bin ambushes</div>
+          <div class="warn-chip bloodhound"><span>BLOODHOUND</span> Crimson sonar scans &amp; relentless pursuit</div>
+          <div class="warn-chip wattson"><span>WATTSON</span> Live electric fences &amp; phantom surges</div>
+        </div>
+      </div>
+
+      <div class="difficulty-row">
+        <button class="diff-btn active" data-diff="standard">
+          <strong>STANDARD EXPERIMENT</strong>
+          <span>Tense exploration &amp; frequent scares</span>
+        </button>
+        <button class="diff-btn" data-diff="nightmare">
+          <strong>NIGHTMARE PROTOCOL</strong>
+          <span>Aggressive Legends, dimmer beam, maximum scares</span>
+        </button>
+      </div>
+
+      <div class="title-actions">
+        <button id="btn-start" class="primary-btn">ENTER CONTAINMENT</button>
+        <button id="btn-scare-test" class="secondary-btn" title="Preview jump scare audio/visual intensity">AUDIO / SCARE CHECK</button>
+      </div>
+
+      <div class="controls-footer">
+        <strong>Controls:</strong> WASD Move &bull; Mouse Look (Click to Lock, or Arrow Keys) &bull; Shift Sprint &bull; C Crouch &bull; F Flashlight &bull; E Interact &bull; Q Syringe &bull; G Sound Decoy
+      </div>
+    </div>
+  </div>
+
+  <!-- Pause Screen -->
+  <div id="screen-pause" class="overlay-screen hidden">
+    <div class="modal-card">
+      <h2>EXPERIMENT PAUSED</h2>
+      <p class="modal-sub">Click Resume to lock cursor and return to Humbert Labs.</p>
+      <div class="modal-tips">
+        <div>&bull; Turn your <strong>Flashlight [F]</strong> off and <strong>Crouch [C]</strong> to evade stalkers in the dark.</div>
+        <div>&bull; Watch the <strong>Acoustic Sensor</strong> at the bottom for footsteps outside your beam.</div>
+        <div>&bull; Throw a <strong>Sound Decoy [G]</strong> to lure Caustic, Revenant, or Bloodhound away.</div>
+        <div>&bull; Interact <strong>[E]</strong> with glowing blue Wattson pylon nodes to disable electric fences.</div>
+        <div>&bull; Crouch near Caustic's <strong>Nox Barrels</strong> and press <strong>[E]</strong> to disarm them silently.</div>
+      </div>
+      <div class="modal-actions">
+        <button id="btn-resume" class="primary-btn">RESUME</button>
+        <button id="btn-restart-pause" class="secondary-btn">RESTART</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Death Screen -->
+  <div id="screen-death" class="overlay-screen hidden">
+    <div class="modal-card death-card">
+      <div class="classified-stamp danger">SUBJECT TERMINATED</div>
+      <h2 id="death-killer">CLAIMED BY CAUSTIC</h2>
+      <p id="death-quote" class="death-quote">"I observe the field from a plateau you cannot even comprehend."</p>
+      <div id="death-stats" class="stats-grid"></div>
+      <div class="modal-actions">
+        <button id="btn-retry" class="primary-btn danger-btn">TRY AGAIN</button>
+        <button id="btn-menu-death" class="secondary-btn">MAIN MENU</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Victory Screen -->
+  <div id="screen-win" class="overlay-screen hidden">
+    <div class="modal-card win-card">
+      <div class="classified-stamp success">CONTAINMENT ESCAPED</div>
+      <h2>AIRLOCK BREACHED — YOU SURVIVED</h2>
+      <p class="death-quote">"Remarkable... the variable refused to expire. Until the next experiment."</p>
+      <div id="win-stats" class="stats-grid"></div>
+      <div class="modal-actions">
+        <button id="btn-play-again" class="primary-btn">PLAY AGAIN</button>
+        <button id="btn-menu-win" class="secondary-btn">MAIN MENU</button>
+      </div>
+    </div>
+  </div>
+
+  <script type="module" src="js/game.js"></script>
+</body>
+</html>
