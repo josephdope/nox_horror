@@ -1938,5 +1938,18 @@ class ExperimentNoxGame {
 }
 
 window.addEventListener('DOMContentLoaded', () => {
-  window.__noxGame = new ExperimentNoxGame();
+  try {
+    window.__noxGame = new ExperimentNoxGame();
+  } catch (err) {
+    console.error(err);
+    const titleCard = document.querySelector('.title-card');
+    if (titleCard) {
+      const warn = document.createElement('p');
+      warn.style.color = '#ff5544';
+      warn.style.marginTop = '12px';
+      warn.style.fontWeight = '700';
+      warn.textContent = `Unable to initialize WebGL2: ${err.message}`;
+      titleCard.appendChild(warn);
+    }
+  }
 });
